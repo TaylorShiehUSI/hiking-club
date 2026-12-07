@@ -1,0 +1,228 @@
+{
+  "expected_codex_version_prefix": "codex-cli 0.171.",
+  "approved_codex_paths": [
+    "C:\\Users\\GE75\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\node_modules\\@openai\\codex-win32-x64\\vendor\\x86_64-pc-windows-msvc\\bin\\codex.exe"
+  ],
+  "governance_files": [
+    "AGENTS.md",
+    "schemas/review-verdict.schema.json",
+    "scripts/gate-rules.json",
+    "scripts/review-prompt-template.md",
+    "scripts/review-gate.ps1",
+    "scripts/trusted-launcher.ps1"
+  ],
+  "gates": {
+    "00": {
+      "gate_id": "00",
+      "title": "Gate 0 — 建立審查治理與自動續跑流程",
+      "required_prev_gate": null,
+      "required_prev_marker_file": null,
+      "required_deliverables": [
+        "AGENTS.md",
+        "README.md",
+        "schemas/review-verdict.schema.json",
+        "scripts/gate-rules.json",
+        "scripts/review-prompt-template.md",
+        "scripts/review-gate.ps1",
+        "scripts/trusted-launcher.ps1",
+        "docs/00-gate0-governance-and-drill.md"
+      ],
+      "allowed_path_patterns": [
+        "^AGENTS\\.md$",
+        "^README\\.md$",
+        "^\\.gitignore$",
+        "^schemas/review-verdict\\.schema\\.json$",
+        "^scripts/.+\\.(ps1|json|md)$",
+        "^docs/00-[a-zA-Z0-9_-]+\\.md$",
+        "^archive/unverified-prototype-359d46f/.+$",
+        "^index\\.html$",
+        "^gas/Code\\.gs$",
+        "^docs/deployment-and-secretary-guide\\.md$",
+        "^登山社活動網頁與LINE報名對帳系統_專案提案書\\.md$"
+      ],
+      "forbidden_existing_at_head_patterns": [
+        "^index\\.html$",
+        "^gas/",
+        "^docs/0[1-7]-"
+      ],
+      "checklist": [
+        "AGENTS.md 明確規範雙 AI 權責、Gate 0-7 順序、禁止跨關偷跑、工作樹外報告與個資脫敏規範。",
+        "schemas/review-verdict.schema.json 結構嚴謹，支援記錄 base/head/governance SHA、verdict、evidence_status 與保留跨輪退件編號之 findings。",
+        "scripts/review-gate.ps1 使用 pwsh 7.4+ 與 UTF-8，於 Gate 1-7 強制從已核准 base_sha 載入治理檔案防竄改，能區分模型裁決、前置檢查失敗、CLI 執行錯誤與證據不足，且報告與續跑狀態存於工作樹外。",
+        "基線 359d46f 的 5 個未驗收原型檔案已妥善封存並於 README.md 與 Gate 0 文件清楚標示未驗收狀態與發布影響，無把舊原型當成驗收結果的宣稱。",
+        "docs/00-gate0-governance-and-drill.md 附有可查驗的「送審 -> BLOCK -> 修正新 head -> 重審 PASS」演練紀錄，並誠實區分 STUB 測試與真實 Codex CLI 執行。"
+      ]
+    },
+    "01": {
+      "gate_id": "01",
+      "title": "Gate 1 — 需求、範圍與可查驗完成條件",
+      "required_prev_gate": "00",
+      "required_prev_marker_file": "docs/00-gate0-governance-and-drill.md",
+      "required_deliverables": [
+        "docs/01-requirements.md"
+      ],
+      "allowed_path_patterns": [
+        "^docs/01-requirements\\.md$",
+        "^README\\.md$"
+      ],
+      "forbidden_existing_at_head_patterns": [
+        "^index\\.html$",
+        "^gas/",
+        "^src/",
+        "^docs/0[2-7]-"
+      ],
+      "checklist": [
+        "明確定義使用者與幹部核心需求、本版 In-Scope 與 Out-of-Scope 邊界。",
+        "每項需求皆具備客觀、可查驗、可測試之完成條件（Acceptance Criteria）。",
+        "未超前實作任何程式碼、未提前建表或部署，且無將未實作項目宣稱為已完成。"
+      ]
+    },
+    "02": {
+      "gate_id": "02",
+      "title": "Gate 2 — 領域名詞、角色、狀態與允許轉移",
+      "required_prev_gate": "01",
+      "required_prev_marker_file": "docs/01-requirements.md",
+      "required_deliverables": [
+        "docs/02-definitions.md"
+      ],
+      "allowed_path_patterns": [
+        "^docs/02-definitions\\.md$",
+        "^README\\.md$"
+      ],
+      "forbidden_existing_at_head_patterns": [
+        "^index\\.html$",
+        "^gas/",
+        "^src/",
+        "^docs/0[3-7]-"
+      ],
+      "checklist": [
+        "與 Gate 1 已合併需求完全一致，無偷加或遺漏範圍。",
+        "清楚定義所有核心名詞、角色權限、活動狀態、報名／候補／繳費／取消狀態機與合法／非法狀態轉移條件（含邊界與併發情境）。",
+        "未提前撰寫任何前後端程式碼或部署設定。"
+      ]
+    },
+    "03": {
+      "gate_id": "03",
+      "title": "Gate 3 — 最小可行架構與本版範圍",
+      "required_prev_gate": "02",
+      "required_prev_marker_file": "docs/02-definitions.md",
+      "required_deliverables": [
+        "docs/03-architecture.md"
+      ],
+      "allowed_path_patterns": [
+        "^docs/03-architecture\\.md$",
+        "^README\\.md$"
+      ],
+      "forbidden_existing_at_head_patterns": [
+        "^index\\.html$",
+        "^gas/",
+        "^src/",
+        "^docs/0[4-7]-"
+      ],
+      "checklist": [
+        "定案最小可行架構（靜態前端 + LINE LIFF + GAS + 私密 Google 試算表）與信任／資安邊界，與 Gate 1-2 完全相容。",
+        "嚴格區分本版實作範圍與非本版範圍；若保留 LINE Webhook，必須定案可驗簽（X-Line-Signature HMAC-SHA256）之入口架構（考量 GAS doPost 無法直接讀取自訂 HTTP Header 之平台限制，須明確給出可行驗簽中繼或移除 Webhook 改純拉取/Push 方案，不得留無法實作的空話）。",
+        "未提前撰寫任何前後端程式碼或部署設定。"
+      ]
+    },
+    "04": {
+      "gate_id": "04",
+      "title": "Gate 4 — 前端、GAS 與各試算表分頁模組職責",
+      "required_prev_gate": "03",
+      "required_prev_marker_file": "docs/03-architecture.md",
+      "required_deliverables": [
+        "docs/04-modules.md"
+      ],
+      "allowed_path_patterns": [
+        "^docs/04-modules\\.md$",
+        "^README\\.md$"
+      ],
+      "forbidden_existing_at_head_patterns": [
+        "^index\\.html$",
+        "^gas/",
+        "^src/",
+        "^docs/0[5-7]-"
+      ],
+      "checklist": [
+        "依據 Gate 3 已合併架構，逐一釐清靜態前端模組、GAS 各模組／觸發器及各張 Google 試算表分頁之單一職責、資料流向與權限隔離。",
+        "確保敏感投保個資、他人末五碼與公開查詢資料之模組隔離邊界無死角。",
+        "未提前撰寫任何前後端程式碼或部署設定。"
+      ]
+    },
+    "05": {
+      "gate_id": "05",
+      "title": "Gate 5 — 試算表欄位型別、API JSON 合約與錯誤行為",
+      "required_prev_gate": "04",
+      "required_prev_marker_file": "docs/04-modules.md",
+      "required_deliverables": [
+        "docs/05-interfaces.md"
+      ],
+      "allowed_path_patterns": [
+        "^docs/05-interfaces\\.md$",
+        "^README\\.md$"
+      ],
+      "forbidden_existing_at_head_patterns": [
+        "^index\\.html$",
+        "^gas/",
+        "^src/",
+        "^docs/0[6-7]-"
+      ],
+      "checklist": [
+        "定案每張試算表分頁之精確欄位順序、欄位名稱、儲存型別（特別注意手機號碼與前導零末五碼之純文字保存規範）、驗證規則與主外鍵約束。",
+        "定案所有 API 端點之 Request / Response JSON Schema、冪等／重送語意、LockService 併發鎖超時與所有錯誤碼／錯誤回應行為。",
+        "與 Gate 1-4 已合併規格 100% 追溯對齊，無未定義行為，且未提前撰寫程式碼。"
+      ]
+    },
+    "06": {
+      "gate_id": "06",
+      "title": "Gate 6 — 依合併規格實作與隔離測試環境建置",
+      "required_prev_gate": "05",
+      "required_prev_marker_file": "docs/05-interfaces.md",
+      "required_deliverables": [
+        "index.html",
+        "gas/Code.gs",
+        "docs/06-implementation-and-dev-test.md"
+      ],
+      "allowed_path_patterns": [
+        "^index\\.html$",
+        "^assets/.+$",
+        "^src/.+$",
+        "^gas/.+$",
+        "^tests/.+$",
+        "^docs/06-[a-zA-Z0-9_-]+\\.md$",
+        "^README\\.md$",
+        "^\\.gitignore$",
+        "^package(-lock)?\\.json$"
+      ],
+      "forbidden_existing_at_head_patterns": [
+        "^docs/07-"
+      ],
+      "checklist": [
+        "前後端與試算表建表程式 100% 符合 Gate 1-5 已合併規格與介面合約，無私自刪減或偏離。",
+        "已建立真實且隔離之測試環境（LIFF、GAS 部署與私密測試 Google 試算表），並以合成資料完成開發測試與自動化單元／契約測試，檢附可核對之開發測試紀錄。",
+        "嚴格檢查 Git 變更與測試輸出不含任何真實個資、密鑰或 Access Token，且未改動任何治理檔案。"
+      ]
+    },
+    "07": {
+      "gate_id": "07",
+      "title": "Gate 7 — 實際部署版本端對端雲端與手機實測驗收",
+      "required_prev_gate": "06",
+      "required_prev_marker_file": "docs/06-implementation-and-dev-test.md",
+      "required_deliverables": [
+        "docs/07-verification.md",
+        "README.md"
+      ],
+      "allowed_path_patterns": [
+        "^docs/07-verification\\.md$",
+        "^docs/evidence/.+$",
+        "^README\\.md$"
+      ],
+      "forbidden_existing_at_head_patterns": [],
+      "checklist": [
+        "證據明確對上 Git SHA、前端部署版本、GAS 部署版本、隔離測試試算表識別及執行時間。",
+        "逐項涵蓋並通過 Gate 1-5 所有驗收項目：手機 LINE 開頁、報名寫入與讀回、正取與候補邊界、重送與併發、他人資料隔離、前導零末五碼、幹部對帳與通知結果、試算表私密分享權限。",
+        "截圖、API 回覆與試算表前後狀態能對應同一測例，且完全脫敏無真實個資或憑證外洩；README.md 如實反映最終驗收結果無誇大。"
+      ]
+    }
+  }
+}
