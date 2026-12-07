@@ -13,9 +13,9 @@
 | **身分與綁定** | **LINE 帳號唯一識別（`line_sub`）** | 由前端自 LINE LIFF 取得 `id_token` 送交後端，經後端向 LINE 官方驗證服務驗章成功後取回之使用者唯一主體識別碼（Subject Identifier）。前端自行傳入之任何未驗章 `userId` 一律視為不可信輸入並予忽略／拒絕。 | `REQ-02` |
 | **身分與綁定** | **正規化聯絡手機（Normalized Phone）** | 將原始輸入去除空白與半形連字號 `-` 後之純 ASCII 數字字串（台灣行動電話格式 `^09[0-9]{8}$`，共 10 碼並保留前導 `0`）。所有儲存格寫入強制採純文字格式；首次會員綁定比對時，輸入值與名冊值均先經此正規化再做完全相等比對（例如 `0912-345-678` 正規化為 `0912345678`）。 | `REQ-02`、`REQ-03` |
 | **身分與綁定** | **私密一次性綁定碼（`bind_code`）** | 會務幹部預先配發於私密會員名冊、私下交付會員本人之高熵英數碼（去除首尾空白後須為至少 6 碼之純英數字串，不含空白）。比對採**非空且字元完全一致**；一旦綁定成功立即於全域鎖內清空為空字串 `""`（一次性作廢）。`bind_code` 為空字串之會員列永遠不得與任何輸入（含空字串）配對成功。 | `REQ-02` |
-| **身分與綁定** | **當下會員身分（Current Membership Role）** | 依呼叫者經官方驗章之 `line_sub` 於私密會員名冊即時查表判定：若名冊存在唯一一列其 `line_sub` 與呼叫者完全相符，當下識別為 **`會員`**（適用當期 `member_price`）；否則一律識別為 **`非會員`**（適用當期 `guest_price`）。若幹部於名冊清空原 `line_sub`，該帳號於下一次查詢或新報名立即降為 `非會員`。 | `REQ-02` |
-| **身分與綁定** | **投保必要個資（Insurance PII）** | 辦理旅行平安險所需之 5 項個人敏感欄位：`真實姓名`、`聯絡手機`、`身分證字號`、`出生年月日`、`緊急聯絡人與電話`。採**「單向寫入私密試算表、任何 API 永不回傳」**保護原則。已綁定 `會員` 報名時由後端自名冊讀取快照寫入（若名冊缺漏任一項則拒絕報名）；`非會員` 報名時須於請求完整填報。 | `REQ-02`、`REQ-03`、`REQ-04`、`REQ-06` |
-| **活動與容量** | **幹部設定欄 vs. 系統權威欄** | 試算表中由幹部直接編輯之輸入欄位（如活動之 `configured_max_people`、`configured_status`，報名列之 `admin_action`）稱為**幹部設定／指令欄**；受工作表保護範圍保護、僅由 GAS 於全域排隊鎖內驗證通過後寫入之欄位（如 `effective_max_people`、`effective_status`、`pay_status`、`notify_state`、`notify_retry_key`、`notified_at`、`seq_no`）稱為**系統權威欄**。所有對外查詢、名額統計與狀態轉移前置判斷，一律僅以**系統權威欄**為唯一依據（Fail-Closed）。 | `REQ-01`、`REQ-06`、`REQ-07` |
+| **身分與綁定** | **當下會員身分（Current Membership Role）** | 依呼叫者經官方驗章之 `line_sub` 於私密會員名冊即時查表判定：唯有當名冊中 **`line_sub` 與呼叫者完全相符之列數恰好等於 `1`** 時，當下識別為 **`會員`**（適用當期生效 `effective_member_price`）；若相符列數為 `0` 則識別為 **`非會員`**（適用當期生效 `effective_guest_price`）；若因幹部手動誤貼造成相符列數 `>= 2`（`ANOMALY_DUPLICATE_SUB`），採 **Fail-Closed 衝突攔截**：不授予模糊會員資格（公開／本人查詢降為非會員並標示名冊綁定異常，線上報名與綁定直接回傳 `status = "error"` 拒絕帶入任何一列之投保個資，直到幹部清理重複列）。若幹部於名冊清空原 `line_sub`，該帳號立即降為 `非會員`。 | `REQ-02` |
+| **身分與綁定** | **投保必要個資（Insurance PII）** | 辦理旅行平安險所需之 5 項個人敏感欄位：`真實姓名`、`聯絡手機`、`身分證字號`、`出生年月日`、`緊急聯絡人與電話`。採**「單向寫入私密試算表、任何 API 永不回傳」**保護原則。已綁定 `會員` 報名時由後端自名冊唯一對應列讀取快照寫入（若名冊缺漏任一項或處於重複 `line_sub` 衝突則拒絕報名）；`非會員` 報名時須於請求完整填報。 | `REQ-02`、`REQ-03`、`REQ-04`、`REQ-06` |
+| **活動與容量** | **幹部設定欄 vs. 系統權威欄（含 10 項活動生效快照）** | 試算表嚴格分離幹部輸入與系統生效值：<br>1. **活動設定表**：幹部編輯 **10 項幹部設定輸入欄**（`configured_activity_id`、`configured_title`、`configured_datetime`、`configured_location`、`configured_description`、`configured_max_people`、`configured_member_price`、`configured_guest_price`、`configured_bank_info`、`configured_status`）；受保護之**系統權威生效區**則保存經鎖內全有全無（All-or-Nothing）核驗通過之 **10 項生效權威欄**（`effective_activity_id`、`effective_title`、`effective_datetime`、`effective_location`、`effective_description`、`effective_max_people`、`effective_member_price`、`effective_guest_price`、`effective_bank_info`、`effective_status`，即對應 Gate 1 `REQ-01` 對外回傳之 10 項生效配置，另附唯讀審計欄 `config_audit_result`）。<br>2. **報名明細表**：幹部僅選取 `admin_action` 指令欄；`seq_no`、`pay_status`、`notify_state`、`notify_retry_key`、`notified_at`、`admin_action_result` 均為受保護系統權威欄。<br>3. **Fail-Closed 唯一讀取原則**：所有前端與查詢 API、新報名費用快照（取 `effective_member_price`／`effective_guest_price`）、開放狀態與名額判斷，**100% 僅讀取系統權威欄**；在觸發器執行前、失敗或核驗拒絕時，全部 10 項 `effective_*` 與 `pay_status` 均維持前次已核准值零變更。 | `REQ-01`、`REQ-06`、`REQ-07` |
 | **活動與容量** | **當期活動（Current Activity）** | 系統對外服務之目標活動列，依活動設定表之系統權威開放狀態（`effective_status`）唯一決定：(1) 若存在唯一一列 `effective_status == Open`，該列即為當期活動；(2) 若全表無 `effective_status == Open` 之列，但存在至少一列 `effective_status == Closed`，取**最後一列** `effective_status == Closed` 之活動列作為截止展示對象；(3) 若全表無任何 `effective_status` 為 `Open` 或 `Closed` 之活動列（例如空表或僅有尚未核准生效之草稿列），視為「無當期活動」並回傳明確錯誤。 | `REQ-01`、`OUT-02` |
 | **活動與容量** | **生效正取名額上限（`effective_max_people`）** | 當期活動經全域鎖核准生效之正取人數上限（正整數 `>= 1`）。幹部修改 `configured_max_people` 時，唯有滿足正整數且 `>= 當下同場次有效正取人數` 方能同步更新至 `effective_max_people`；未執行或核驗失敗期間維持原值不變。 | `REQ-01`、`REQ-03`、`REQ-06` |
 | **報名與統計** | **報名序號（`seq_no`）** | 同一 `activity_id` 下，新報名紀錄於全域排隊鎖內成立並附加寫入時，由系統指派之嚴格單調遞增正整數（`1, 2, 3, ...`）。**即使後續任何紀錄轉為 `取消`，既有與後續紀錄之 `seq_no` 亦永不重用、永不重排**；`取消` 後重新報名者一律取得當下隊尾之全新更大 `seq_no`。 | `REQ-03`、`REQ-04`、`REQ-06` |
@@ -25,7 +25,7 @@
 | **報名與統計** | **本人當期目標報名紀錄（Caller Target Record）** | 針對攜帶有效 `id_token` 之呼叫者 `(activity_id, line_sub)`：(1) 若存在非 `取消` 紀錄（`pay_status IN {未繳, 對帳中, 已繳, 候補}`，依不變量至多 1 筆），以**該筆非 `取消` 紀錄**為本人當期目標報名紀錄（供本人狀態查詢及末五碼回報定位，絕不被同帳號先前已 `取消` 之舊列遮蔽）；(2) 若無非 `取消` 紀錄但有歷史 `取消` 紀錄，本人狀態查詢回傳 `seq_no` 最大之最新一筆 `取消` 紀錄（此時允許重新報名，但拒絕末五碼回報）；(3) 若完全無紀錄，視為當期未報名。 | `REQ-03`、`REQ-04`、`REQ-05` |
 | **去識別與對帳** | **遮罩姓名（Masked Name）** | 後端對公開名冊與本人摘要輸出之去識別化姓名（先去除原始真實姓名首尾空白後依字元數轉換）：1 字姓名轉為 `Ｏ`（`陳` → `Ｏ`）；2 字姓名遮罩第 2 字（`王美` → `王Ｏ`）；3 字（含）以上姓名固定遮罩第 2 字並保留第 1 字與第 3 字起全部字元（`林志豪` → `林Ｏ豪`、`歐陽修明` → `歐Ｏ修明`）。 | `REQ-04` |
 | **去識別與對帳** | **匯款帳號末五碼（`last5`）** | 正取山友轉帳後回報之本人匯款帳戶末 5 碼，格式嚴格限定為 **5 碼純 ASCII 數字（`^[0-9]{5}$`）**，允許前導零（如 `01234`、`00508`）。試算表儲存格強制以純文字儲存，讀回恆為 5 字元字串，僅限呼叫者本人與私密試算表授權幹部可見。 | `REQ-04`、`REQ-05`、`REQ-06` |
-| **併發與通知** | **全域排隊鎖（Global Queue Lock）** | 後端針對所有跨列讀取後寫入之關鍵交易（會員綁定、活動配置核准、報名寫入與名額判定、末五碼回報、幹部指令處理與收款通知先佔位）強制取得之全系統互斥鎖，確保任何併發請求與安裝型觸發器均嚴格序列化執行，無競態超收或雙重佔位。 | `REQ-02`、`REQ-03`、`REQ-05`、`REQ-06`、`REQ-07` |
+| **併發與通知** | **全域排隊鎖（Global Queue Lock）** | 後端針對所有跨列讀取後寫入之關鍵交易（會員線上綁定、名冊編輯正規化觸發器、活動配置核准觸發器、報名寫入與名額判定、末五碼回報、幹部報名管理指令與收款通知「先佔位 → 有界逾時外部 Push → 結果收斂落盤」全流程）強制取得之同一全系統互斥鎖，確保線上 API 與所有安裝型編輯觸發器均嚴格序列化執行，無競態超收、無狀態機交錯覆寫或雙重佔位。 | `REQ-02`、`REQ-03`、`REQ-05`、`REQ-06`、`REQ-07` |
 
 ---
 
@@ -49,7 +49,7 @@
 | **公開活動配置、統計與遮罩名冊查詢**（無 `id_token`） | ✅ 允許 | ✅ 允許 | ✅ 允許 | ✅ 允許 | ✅ 執行讀取與遮罩 | `Open` 或最後一列 `Closed`（無核准活動列時回錯誤） |
 | **本人綁定狀態與當期本人報名摘要查詢**（須有效 `id_token`） | ❌ 拒絕（回錯誤） | ✅ 允許（僅本人） | ✅ 允許（僅本人） | —（直接查表） | ✅ 驗章後讀取本人 | `Open` 或最後一列 `Closed`（無核准活動列時回錯誤） |
 | **首次會員綁定**（`id_token` + 姓名 + 手機 + `bind_code`） | ❌ 拒絕 | ✅ 允許（綁定未佔用會員列） | ❌ 拒絕（禁止重複／跨列綁定） | — | ✅ 鎖內核驗寫入並清碼 | 不限（獨立於當期活動 `Open/Closed`，允許活動開放前預先綁定） |
-| **名冊維護與解綁重設**（清空 `line_sub`/`bound_at`、配新 `bind_code`） | ❌ 禁止 | ❌ 禁止 | ❌ 禁止 | ✅ 於試算表編輯 | ✅ 讀取最新名冊 | 不限 |
+| **名冊維護與解綁重設**（編輯名冊個資／`bind_code`、清空 `line_sub` 與 `bound_at` 解綁；禁止手填非空 `line_sub`） | ❌ 禁止 | ❌ 禁止 | ❌ 禁止 | ✅ 於試算表編輯（由鎖內觸發器正規化稽核） | ✅ 鎖內攔截異常配碼與重複 `line_sub` | 不限 |
 | **線上送出報名**（單筆本人報名） | ❌ 拒絕 | ✅ 允許（須填齊 5 項投保資料，適用 `guest_price`） | ✅ 允許（名冊須齊備 5 項投保資料，適用 `member_price`） | — | ✅ 鎖內防重、判正候補並給 `seq_no` | **嚴格僅限 `Open`**（`Closed` 或無活動一律拒絕） |
 | **回報／更正本人匯款末五碼**（5 碼純數字字串） | ❌ 拒絕 | ✅ 僅限本人目標列為 `未繳`／`對帳中` | ✅ 僅限本人目標列為 `未繳`／`對帳中` | — | ✅ 鎖內純文字寫入並設 `對帳中` | **嚴格僅限 `Open`**（`Closed` 一律拒絕） |
 | **山友前端自助取消報名** | ❌ 本版排除 | ❌ 本版排除（`OUT-03`） | ❌ 本版排除（`OUT-03`） | — | ❌ 不提供此入口 | 本版不支援（統一由幹部下達 `標記取消`） |
@@ -69,8 +69,8 @@
 - **`INV-03` 新報名防插隊不變量**：對任一 `effective_status == Open` 之活動，新報名請求進入全域鎖判定當下，只要 `有效正取人數 >= effective_max_people` **或** `count(pay_status == 候補) > 0`，新報名列之初始 `pay_status` 必為 `候補`（即便正取剛取消釋出空位，只要場上仍有 `候補` 等待幹部遞補，新線上報名絕不得插隊成為 `未繳`）。
 - **`INV-04` 候補嚴格 FIFO 遞補不變量**：對任一活動，任一報名列由 `pay_status == 候補` 轉移為正取（`未繳` 或 `已繳`）時，鎖內必須**同時滿足** `有效正取人數 + 1 <= effective_max_people` **且**同場次不存在任何 `seq_no` 更小且 `pay_status == 候補` 之紀錄（無論多個觸發器以何種順序競爭取得全域鎖，後序候補絕不可能搶先佔用前序候補之空位）。
 - **`INV-05` 單一有效報名與取消單向終態不變量**：對任一 `(activity_id, line_sub)`，`count(pay_status IN {未繳, 對帳中, 已繳, 候補}) <= 1` 恆成立；任何已轉入 `pay_status == 取消` 之紀錄列均為該列單向終態，**永不透過任何指令或 API 原列復活為正取或候補**（重新參加者須送出新報名產生更大 `seq_no` 之新列排入隊尾），且歷史 `seq_no` 永不重用或重排。
-- **`INV-06` 會員唯一綁定與綁定碼一次性作廢不變量**：私密會員名冊中，任一非空 `line_sub` 全表出現列數恆 `<= 1`；且任何 `line_sub` 非空（已綁定）之會員列，其 `bind_code` 必為空字串 `""`。
-- **`INV-07` 收款通知至多一次（At-Most-Once）不變量**：對任一報名列，唯有在 `pay_status` 為 `已繳`（含同次鎖內合法轉為 `已繳`）且 `notify_state` 處於 `{EMPTY, FAILED_RETRYABLE}` 時，方允許於鎖內先寫入 `notify_state = SENDING` 與新 UUID `notify_retry_key` 並完成落盤（`flush`）後發送外部 LINE Push；一旦 `notify_state` 處於 `{SENDING, SENT, UNKNOWN_LOCKED}`，後續任何併發觸發或重試指令一律於鎖內拒絕發送（`0` 次外部 Push 呼叫、絕不覆寫或新發第二組 `notify_retry_key`）。
+- **`INV-06` 會員唯一綁定、綁定碼一次性作廢與手動異常 Fail-Closed 不變量**：經由系統線上綁定 API 與名冊編輯觸發器於全域鎖內收斂後之所有正常狀態下，任一非空 `line_sub` 全表出現列數恆 `<= 1`，且任何 `line_sub` 非空之會員列其 `bind_code` 必為空字串 `""`；若幹部於試算表手動編輯而在觸發器收斂前短暫形成 `(line_sub != "", bind_code != "")`（`ANOMALY_BOUND_WITH_CODE`）或跨列重複 `line_sub`（`ANOMALY_DUPLICATE_SUB`），系統於全域鎖內強制 Fail-Closed：前者一律禁止任何線上綁定（`MEM-X3`），後者一律拒絕授予衝突會員資格及拒絕帶入名冊投保個資報名（`MEM-X5`）。
+- **`INV-07` 收款通知至多一次（At-Most-Once）與取消終態正交不變量**：對任一報名列，唯有在 `pay_status` 為 `已繳`（含同次鎖內合法轉為 `已繳`）且 `notify_state` 處於 `{EMPTY, FAILED_RETRYABLE}` 時，方允許於同一全域鎖持有期間內依序完成「寫入 `notify_state = SENDING` 與新 UUID `notify_retry_key` 並 `flush()` → 有界逾時呼叫外部 LINE Push → 收斂寫回 `{SENT, FAILED_RETRYABLE, UNKNOWN_LOCKED}` 並 `flush()`」；一旦 `notify_state` 處於 `{SENDING, SENT, UNKNOWN_LOCKED}`，後續任何併發觸發或重試指令一律於鎖內拒絕發送（`0` 次外部 Push 呼叫、絕不改寫 `notify_retry_key`）；且若寫回或重入時該列 `pay_status` 已為 `取消`，寫回邏輯絕不將 `pay_status` 改回 `已繳`（嚴格保持 `INV-05` 取消終態）。
 
 ---
 
@@ -78,62 +78,86 @@
 
 ### 4.1 活動配置與開放狀態機（Activity State Machine）
 
-#### 1. 狀態定義（以系統權威欄 `effective_status` 與 `effective_max_people` 為準）
-- **`Draft`（草稿／待核准初始態，對應尚未完成首次合法核准之新增活動列）**：幹部剛新增列或尚未通過觸發器鎖內完整性核驗（此時 `effective_status` 為空白／`Draft`、`effective_max_people` 尚未生效）；對外查詢完全忽略 `Draft` 列，不可受理報名或末五碼回報。
-- **`Open`（開放報名態）**：全表唯一允許受理線上報名（`REQ-03`）與本人匯款末五碼回報（`REQ-05`）之生效活動狀態，且具備合法正整數 `effective_max_people` 與完整 10 項活動配置。
-- **`Closed`（已截止態）**：停止受理一切線上新報名與末五碼回報；若全表無 `Open` 活動，最後一列 `Closed` 活動仍供前端與查詢 API 唯讀展示截止資訊與公開遮罩名冊，且授權幹部仍可於試算表執行 `admin_action` 對帳、取消與候補遞補作業。
+#### 1. 狀態定義與全有全無（All-or-Nothing）10 項生效快照規則
+- **10 項生效權威欄（`effective_*`）**：每一活動列擁有 10 項幹部設定輸入欄（`configured_*`）與對應受保護之 **10 項系統權威生效欄**（`effective_activity_id`、`effective_title`、`effective_datetime`、`effective_location`、`effective_description`、`effective_max_people`、`effective_member_price`、`effective_guest_price`、`effective_bank_info`、`effective_status`）。對外查詢（`REQ-01`）與新報名費用／容量／開放判斷**僅讀取此 10 項 `effective_*` 權威欄**。
+- **統一整筆合法性謂詞 `VALID_ACTIVITY_CONFIG(row)`**：安裝型編輯觸發器於全域排隊鎖內對該列全部 10 項 `configured_*` 進行**全有全無（All-or-Nothing）整筆原子核驗**，必須**同時滿足以下 5 條條件**：
+  1. **必填文字非空**：`configured_activity_id`、`configured_title`、`configured_datetime`、`configured_location`、`configured_description`、`configured_bank_info` 去首尾空白後皆非空；
+  2. **活動代碼唯一且核准後不可竄改**：若該列原為 `Draft`，`configured_activity_id` 於全表（含設定欄與權威欄）必須唯一；若該列原已核准（`effective_status IN {Open, Closed}`），`configured_activity_id` 必須與原 `effective_activity_id` **完全相同**（禁止修改既有活動代碼以免與既有報名紀錄斷鏈）；
+  3. **費用合法整數**：`configured_member_price` 與 `configured_guest_price` 均為合法非負整數（`>= 0`）；
+  4. **正取容量上限合法**：`configured_max_people` 為合法正整數（`>= 1`）且 **`>= 當下同場次有效正取人數`**（`INV-02`）；
+  5. **開放狀態與單一開放約束**：`configured_status` 嚴格屬於 `{Open, Closed}`；且當 `configured_status == Open` 時，全表**不存在任何其他活動列處於 `effective_status == Open`**（`INV-01`）。
+- **整筆核准或整筆拒絕（杜絕混合編輯部分生效歧義）**：
+  - 當 `VALID_ACTIVITY_CONFIG(row)` 全部 5 條成立時，鎖內將全部 10 項 `configured_*` **一次原子複製覆寫**至對應 10 項 `effective_*` 權威欄，並於 `config_audit_result` 記錄核准時間。
+  - 當違反上述任一條時（**包含同一次編輯／批次貼上同時將 `configured_status` 改為 `Closed` 且將 `configured_max_people` 非法下調至低於當下有效正取人數，或修改費用為負數／清空標題等任何混合錯誤**），鎖內執行**整筆拒絕**：**全部 10 項 `effective_*`（含 `effective_status`、`effective_max_people`、生效描述與生效費用）100% 保持前次已核准值不變**，並於 `config_audit_result` 寫入明確拒絕原因。
+- **權威狀態三態定義**：
+  - **`Draft`（草稿／待核准初始態）**：新增列尚未通過首次 `VALID_ACTIVITY_CONFIG` 核准（`effective_status` 為空白／`Draft`，其餘 `effective_*` 為空）；對外查詢完全忽略 `Draft` 列，不受理報名或末五碼回報。
+  - **`Open`（開放報名態）**：全表唯一允許受理線上報名（`REQ-03`）與本人匯款末五碼回報（`REQ-05`）之生效活動狀態，10 項 `effective_*` 皆已核准齊備。
+  - **`Closed`（已截止態）**：停止受理一切線上新報名與末五碼回報；若全表無 `Open` 活動，最後一列 `Closed` 活動以其 10 項 `effective_*` 快照供前端唯讀展示截止資訊與遮罩名冊，且授權幹部仍可於試算表執行 `admin_action` 對帳、取消與候補遞補作業。
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Draft : 幹部新增活動設定列（觸發器核准前）
-    Draft --> Open : 鎖內核驗10項欄位齊備合法、configured_max_people>=1 且全表無其他 Open 活動
-    Draft --> Closed : 鎖內核驗10項欄位齊備合法、configured_max_people>=1 且 configured_status=Closed
-    Open --> Open : 鎖內更新活動描述／費用或調升/維持 configured_max_people >= 當下有效正取人數
-    Open --> Closed : 幹部設 configured_status=Closed（鎖內核准截止）
-    Closed --> Open : 幹部設 configured_status=Open（鎖內核驗全表無其他 Open 且 configured_max_people >= 當下有效正取人數）
-    Closed --> Closed : 鎖內更新活動描述／費用或合法調整 configured_max_people >= max(1, 當下有效正取人數)
+    [*] --> Draft : 幹部新增活動設定列（觸發器核准前，10項 effective_* 未生效）
+    Draft --> Open : 鎖內整筆通過 VALID_ACTIVITY_CONFIG 且 configured_status=Open（原子寫入全部10項 effective_*）
+    Draft --> Closed : 鎖內整筆通過 VALID_ACTIVITY_CONFIG 且 configured_status=Closed（原子寫入全部10項 effective_*）
+    Open --> Open : 鎖內整筆通過 VALID_ACTIVITY_CONFIG 且 configured_status=Open（原子更新10項 effective_*）
+    Open --> Closed : 鎖內整筆通過 VALID_ACTIVITY_CONFIG 且 configured_status=Closed（原子更新10項 effective_* 並截止）
+    Closed --> Open : 鎖內整筆通過 VALID_ACTIVITY_CONFIG 且 configured_status=Open（無其他 Open、容量與10項欄位皆合法）
+    Closed --> Closed : 鎖內整筆通過 VALID_ACTIVITY_CONFIG 且 configured_status=Closed（原子更新10項 effective_*）
 ```
 
-#### 2. 活動狀態與容量允許／禁止轉移明細表
+#### 2. 活動狀態與 10 項生效配置允許／禁止轉移明細表
 
-| 轉移編號 | 原權威狀態 | 觸發事件與執行角色 | 鎖內必要前置條件（Preconditions） | 目標權威狀態與副作用 | 違反前置條件時之拒絕行為（Fail-Closed） |
+| 轉移編號 | 原權威狀態 | 觸發事件與執行角色 | 鎖內必要前置條件（All-or-Nothing） | 目標權威狀態與副作用 | 違反任一前置條件時之唯一拒絕結果（Fail-Closed） |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **ACT-T1** | `Draft` | 幹部填妥新增活動列並設 `configured_status = Open` → GAS 編輯觸發器（全域鎖） | 1. 10 項活動欄位齊備、`activity_id` 全表唯一、費用為 `>= 0` 整數；<br>2. `configured_max_people` 為 `>= 1` 正整數；<br>3. 全表目前**無其他活動列處於 `effective_status == Open`**（`INV-01`） | `effective_status` 設為 `Open`，`effective_max_people = configured_max_people`，寫入核准結果 | **拒絕生效**：`effective_status` 維持 `Draft`，設定結果欄寫入明確拒絕原因（如欄位缺漏、名額非正整數，或已有另一場 `Open` 活動未關閉） |
-| **ACT-T2** | `Draft` | 幹部填妥新增活動列並設 `configured_status = Closed` → GAS 編輯觸發器（全域鎖） | 10 項活動欄位齊備、`activity_id` 全表唯一、費用為 `>= 0` 整數、`configured_max_people` 為 `>= 1` 正整數 | `effective_status` 設為 `Closed`，`effective_max_people = configured_max_people` | **拒絕生效**：維持 `Draft` 並記錄拒絕原因 |
-| **ACT-T3** | `Open` 或 `Closed` | 幹部修改 `configured_max_people` 或活動描述／費用欄位 → GAS 編輯觸發器（全域鎖） | 1. `configured_max_people` 為正整數且 **`>= max(1, 當下同場次有效正取人數)`**（`INV-02`）；<br>2. 必填描述非空、費用為 `>= 0` 整數 | 維持原 `Open`/`Closed`；`effective_max_people` 更新為新值，新費用僅適用後續新報名（不改寫既有報名快照） | **拒絕下調／非法修改**：若 `configured_max_people < 當下有效正取人數` 或非正整數（如已有 2 名正取卻改為 `1` 或 `0`），**`effective_max_people` 嚴格保持原核准值不變**，並於設定結果欄記錄拒絕原因（提示須先取消多餘正取再下調，`AC-06b`） |
-| **ACT-T4** | `Open` | 幹部將 `configured_status` 改為 `Closed` → GAS 編輯觸發器（全域鎖） | 該列配置合法（且若同時修改 `configured_max_people` 亦滿足 `>= max(1, 當下有效正取人數)`） | `effective_status` 更新為 `Closed`；即刻阻斷該場次一切線上新報名與末五碼回報（`AC-06b(3)`） | 若同時夾帶非法容量下調，拒絕容量下調（維持原 `effective_max_people`）並記錄告警 |
-| **ACT-T5** | `Closed` | 幹部將 `configured_status` 改為 `Open` → GAS 編輯觸發器（全域鎖） | 全表目前**無任何其他活動列處於 `effective_status == Open`**（`INV-01`），且 `configured_max_people >= max(1, 當下有效正取人數)` | `effective_status` 更新為 `Open`，恢復受理線上報名與末五碼回報 | **拒絕雙開**：若已有另一場 `Open` 活動，拒絕轉為 `Open`（維持 `Closed`）並記錄 `拒絕：同一時間僅允許單一 Open 活動` |
-| **ACT-X1（禁止）** | 任意狀態 | 觸發器尚未執行、執行逾時或中途崩潰 | — | **零變更（Fail-Closed）** | 在觸發器於全域鎖內核准寫入前，`effective_max_people` 與 `effective_status` 恆保持前次已核准值，絕不因幹部改格而提前生效 |
+| **ACT-T1** | `Draft` | 幹部編輯新增列並設 `configured_status = Open` → GAS 編輯觸發器（全域鎖） | 整筆滿足 `VALID_ACTIVITY_CONFIG(row)` 條件 1～5（含 10 項齊備、`activity_id` 唯一、費用 `>= 0`、`configured_max_people >= 1`、全表無其他 `effective_status == Open`） | `effective_status = Open`，其餘 9 項 `effective_*` 同步自 `configured_*`，寫入核准結果 | **整筆拒絕**：`effective_status` 維持 `Draft`（10 項 `effective_*` 全維持未生效），`config_audit_result` 寫入拒絕原因 |
+| **ACT-T2** | `Draft` | 幹部編輯新增列並設 `configured_status = Closed` → GAS 編輯觸發器（全域鎖） | 整筆滿足 `VALID_ACTIVITY_CONFIG(row)` 條件 1～5（`configured_status == Closed`） | `effective_status = Closed`，其餘 9 項 `effective_*` 同步自 `configured_*`，寫入核准結果 | **整筆拒絕**：維持 `Draft` 並記錄拒絕原因 |
+| **ACT-T3** | `Open` 或 `Closed` | 幹部修改活動描述、費用或 `configured_max_people`（狀態維持原 `Open` 或 `Closed`）→ GAS 編輯觸發器（全域鎖） | 整筆滿足 `VALID_ACTIVITY_CONFIG(row)` 條件 1～5（特別包含：`configured_activity_id == effective_activity_id`、費用 `>= 0` 整數、`configured_max_people` 為正整數且 **`>= max(1, 當下同場次有效正取人數)`**） | 維持原 `Open`/`Closed`；**全部 10 項 `effective_*` 整筆更新**；新 `effective_member_price`／`effective_guest_price` 僅適用後續新報名（不改寫既有報名列快照，`AC-06b(2)`） | **整筆拒絕**：若 `configured_max_people < 當下有效正取人數` 或非正整數，或任一描述清空／費用非法／改動 `activity_id`，**全部 10 項 `effective_*`（含 `effective_max_people`、生效描述與費用）100% 維持前次核准值不變**，記錄拒絕原因（`AC-06b(1)`） |
+| **ACT-T4** | `Open` | 幹部將 `configured_status` 改為 `Closed`（單獨修改或連同其他欄位一起修改）→ GAS 編輯觸發器（全域鎖） | 整筆滿足 `VALID_ACTIVITY_CONFIG(row)` 條件 1～5（若同次編輯亦改動 `configured_max_people`、描述或費用，該等欄位**亦必須全數合法**） | `effective_status` 更新為 `Closed`（其餘合法修改之 `effective_*` 同步更新）；即刻阻斷該場次一切線上新報名與末五碼回報（`AC-06b(3)`） | **整筆拒絕（無部分套用）**：若同次編輯夾帶非法容量下調（如正取 2 人卻同時設 `Closed` + 名額 `1`）或非法欄位，**整筆拒絕——`effective_status` 維持 `Open` 且全部 10 項 `effective_*` 維持原核准值不變**，於 `config_audit_result` 提示修正非法欄位後再截止 |
+| **ACT-T5** | `Closed` | 幹部將 `configured_status` 改為 `Open` → GAS 編輯觸發器（全域鎖） | 整筆滿足 `VALID_ACTIVITY_CONFIG(row)` 全部條件 1～5（10 項欄位齊備合法、`configured_activity_id == effective_activity_id`、費用 `>= 0` 整數、`configured_max_people` 為正整數且 `>= max(1, 當下有效正取人數)`、且全表**無任何其他活動列處於 `effective_status == Open`**） | `effective_status` 更新為 `Open`（全部 10 項 `effective_*` 同步生效），恢復受理線上報名與末五碼回報 | **整筆拒絕**：若已有另一場 `Open` 活動、或容量／描述／費用任一項不合法，**整筆拒絕——`effective_status` 維持 `Closed` 且全部 10 項 `effective_*` 維持原核准值不變**，記錄拒絕原因 |
+| **ACT-X1（禁止）** | 任意狀態 | 觸發器尚未執行、執行逾時或中途崩潰 | — | **零變更（Fail-Closed）** | 在觸發器於全域鎖內完成整筆核准寫入前，全部 10 項 `effective_*` 恆保持前次已核准快照，對外 API 絕不讀到未核准之半成品或非法值 |
 
 ---
 
 ### 4.2 會員名冊綁定狀態機（Member Binding State Machine）
 
-#### 1. 狀態定義（以私密會員名冊單一會員列之 `(line_sub, bind_code)` 組合判定）
-- **`UNBOUND_ISSUED`（待綁定／已配碼態）**：`line_sub == ""` 且 `bind_code != ""`（具備合法高熵私密綁定碼）。此列尚未關聯任何 LINE 帳號，可接受持有正確「姓名＋正規化手機＋`bind_code`」且自身未綁定其他列之使用者完成首次綁定。
-- **`BOUND`（已綁定生效態）**：`line_sub != ""` 且 `bind_code == ""`（`bound_at != ""`）。此會員列已唯一綁定至該 `line_sub`，原 `bind_code` 已清空作廢；該 `line_sub` 享有 `會員` 識別，任何線上綁定請求均不得覆寫此列。
-- **`UNBOUND_LOCKED`（未綁定鎖定態／解綁待配新碼過渡態）**：`line_sub == ""` 且 `bind_code == ""`（例如幹部剛清空原 `line_sub` 與 `bound_at` 解除舊帳號綁定，但尚未填入新 `bind_code`，或建檔尚未配碼）。此狀態下舊 `line_sub` 已立即喪失 `會員` 資格，同時因無非空 `bind_code`，拒絕一切線上綁定請求，直到幹部配發新 `bind_code` 進入 `UNBOUND_ISSUED`。
+#### 1. 狀態空間完整劃分（涵蓋所有手動編輯組合與併發保護）
+為確保幹部於試算表維護名冊（`AC-02d`）與山友線上綁定（`MEM-T1`）在任何交錯順序下皆有唯一確定行為，名冊安裝型編輯觸發器與線上綁定 API **共用同一全域排隊鎖（Global Queue Lock）**（取得鎖後強制重新讀取整張名冊、完成寫入後強制 `flush()` 才釋放鎖），並將單一會員列之所有可能資料組合完整劃分為 3 種正常態與 2 種異常攔截態：
+
+- **`UNBOUND_ISSUED`（待綁定／已配有效碼正常態）**：`line_sub == ""` 且 `bind_code` 符合合法格式（去首尾空白後為 6～32 碼純 ASCII 英數 `^[A-Za-z0-9]{6,32}$`）。可接受 `MEM-T1` 首次綁定。
+- **`UNBOUND_LOCKED`（未綁定鎖定正常態）**：`line_sub == ""` 且（`bind_code == ""` 或 `bind_code` 格式不合法）。不具 `會員` 資格，且鎖內拒絕一切線上綁定請求，直到幹部填入合法格式 `bind_code`。
+- **`BOUND`（已綁定生效正常態）**：`line_sub != ""`（且該 `line_sub` 於全表僅出現於此唯一 1 列）且 `bind_code == ""`。該 `line_sub` 享有 `會員` 識別；拒絕一切線上覆寫綁定。
+- **`ANOMALY_BOUND_WITH_CODE`（異常攔截態 A：未解綁誤填碼，`line_sub != ""` 且 `bind_code != ""`）**：幹部未先清空 `line_sub` 即手動於 `bind_code` 填入非空值。
+  - **鎖內自動修復（`MEM-T3`）**：名冊編輯觸發器取得全域鎖後，偵測到 `line_sub != ""` 且 `bind_code != ""` 時，**自動清空誤填之 `bind_code = ""` 收斂回 `BOUND`**，並於名冊審計欄提示 `拒絕配碼：請先清空 line_sub 與 bound_at 解綁後再填新 bind_code`。
+  - **收斂前 Fail-Closed 防衛**：即便在觸發器執行前或失敗期間，`MEM-T1` 線上綁定因強制要求目標列 `line_sub == ""`，**100% 拒絕任何帳號持該誤填碼綁定或奪取該列（`MEM-X3`）**；若該 `line_sub` 全表仍唯一，原帳號維持 `會員` 識別直至幹部清空 `line_sub` 解綁。
+- **`ANOMALY_DUPLICATE_SUB`（異常攔截態 B：跨列重複 `line_sub`，同一非空 `line_sub` 出現於 `>= 2` 列）**：幹部違反規範手動於多列貼入相同非空 `line_sub`（系統 `MEM-T1` 因鎖內全表唯一檢查絕不產生此狀態）。
+  - **鎖內自動攔截與修復（`MEM-T4`）**：幹部對 `line_sub` 欄僅允許執行「清空解綁」，禁止手動填入非空 `line_sub`；名冊編輯觸發器於全域鎖內若偵測幹部手動寫入非空 `line_sub` 造成與他列重複（或非經 `MEM-T1` 寫入），立即清空該次違規手填之 `line_sub` 與 `bound_at` 並寫入審計告警。
+  - **收斂前 Fail-Closed 防衛（`MEM-X5`）**：在觸發器清理前，若查詢、綁定或報名 API 於名冊掃描發現呼叫者 `line_sub` 出現於 `>= 2` 列，一律採 **Fail-Closed 衝突封鎖**——不將呼叫者歸屬為任一列會員（避免張冠李戴誤取他人身分證投保個資），線上報名與綁定請求直接回傳 `status = "error"`（提示名冊綁定重複異常請聯繫幹部修正）。
 
 ```mermaid
 stateDiagram-v2
-    [*] --> UNBOUND_ISSUED : 幹部建置名冊列並配發非空私密 bind_code（line_sub 空白）
-    [*] --> UNBOUND_LOCKED : 幹部建置名冊列但未填 bind_code（line_sub 空白）
-    UNBOUND_LOCKED --> UNBOUND_ISSUED : 幹部填入新配發之非空 bind_code
-    UNBOUND_ISSUED --> BOUND : 山友持有效 id_token + 姓名 + 正規化手機 + 正確 bind_code（鎖內寫入 line_sub/bound_at 並清空 bind_code）
-    BOUND --> UNBOUND_LOCKED : 幹部核實換機／冒綁後於試算表清空 line_sub 與 bound_at（原帳號即刻降為非會員）
-    BOUND --> UNBOUND_ISSUED : 幹部清空 line_sub 與 bound_at 並同步填入新 bind_code
+    [*] --> UNBOUND_ISSUED : 幹部建置名冊列並配發合法 bind_code（line_sub 空白）
+    [*] --> UNBOUND_LOCKED : 幹部建置名冊列但未填或填錯 bind_code（line_sub 空白）
+    UNBOUND_LOCKED --> UNBOUND_ISSUED : 幹部填入合法格式之非空 bind_code
+    UNBOUND_ISSUED --> BOUND : MEM-T1 山友線上綁定（鎖內全表重讀核驗唯一、寫入 line_sub/bound_at 並清空 bind_code + flush）
+    BOUND --> UNBOUND_LOCKED : MEM-T2a 幹部清空 line_sub 與 bound_at 解綁（原帳號即刻降為非會員）
+    BOUND --> UNBOUND_ISSUED : MEM-T2b 幹部清空 line_sub 與 bound_at 並填入新合法 bind_code
+    BOUND --> ANOMALY_BOUND_WITH_CODE : 幹部未清空 line_sub 即手動誤填 bind_code（收斂前 MEM-X3 禁綁）
+    ANOMALY_BOUND_WITH_CODE --> BOUND : MEM-T3 名冊觸發器於全域鎖內自動清空誤填 bind_code 並記錄告警
 ```
 
-#### 2. 會員綁定允許／禁止轉移明細表
+#### 2. 會員綁定允許／禁止轉移與併發／異常收斂明細表
 
-| 轉移編號 | 原狀態 | 觸發操作與角色 | 鎖內必要前置條件 | 目標狀態與副作用 | 非法／拒絕情境（`status = "error"`，名冊零變更） |
+| 轉移編號 | 原狀態 | 觸發操作與角色 | 鎖內必要前置條件（取得全域鎖並重讀整表後核驗） | 目標狀態與副作用 | 非法／拒絕情境（Fail-Closed） |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **MEM-T1** | `UNBOUND_ISSUED` | 已驗證非會員送出首次綁定請求 → GAS（全域鎖） | 1. `id_token` 經官方驗章有效取得 `caller_sub`；<br>2. `caller_sub` 目前**未出現於名冊任何一列**（`INV-06`）；<br>3. 目標會員列 `line_sub == ""` 且 `bind_code != ""`；<br>4. 請求之去空白姓名、正規化手機（10 碼純數字）與非空 `bind_code` 三者與該列 **100% 相符** | `BOUND`：寫入 `line_sub = caller_sub`、`bound_at = 當前時間戳`，並**原子清空 `bind_code = ""`**（`AC-02b(3)`） | — |
-| **MEM-T2** | `BOUND` | 授權幹部於私密試算表執行解綁／換碼復原 | 幹部核實會員本人身分後，清空該列 `line_sub` 與 `bound_at`，並填入新私密 `bind_code`（或先清空進入 `UNBOUND_LOCKED` 再填新碼） | `UNBOUND_ISSUED`（或 `UNBOUND_LOCKED`）：原 `line_sub` 即刻失去 `會員` 身分降為 `非會員`；舊作廢碼永不可重用，真正會員可持新碼走 `MEM-T1` 重綁（`AC-02d`） | — |
-| **MEM-X1（禁止）** | 任意狀態 | 無 `id_token`、空 `id_token` 或無效／偽造 `id_token` 送出綁定 | 驗章失敗或缺漏 | **拒絕（維持原狀態）** | 即使請求附帶偽造 `userId` 或正確 `bind_code` 一律拒絕（`AC-02a`） |
-| **MEM-X2（禁止）** | `UNBOUND_ISSUED` 或 `UNBOUND_LOCKED` | 第三人僅知姓名與手機，缺漏 `bind_code`、送空字串 `""` 或送錯誤／已作廢舊 `bind_code` | `bind_code` 為空或不相符 | **拒絕（維持原狀態）** | 防堵冒綁與空字串配對漏洞（`AC-02b(1)`、`AC-02b(4)`、`AC-02d(2)`） |
-| **MEM-X3（禁止）** | `BOUND` | 任何其他帳號（或原帳號）再次嘗試綁定已處於 `BOUND` 之會員列（即便幹部誤留非空 `bind_code`） | 目標列 `line_sub != ""` | **拒絕（維持 `BOUND`）** | 已綁定列絕不可經線上 API 覆寫轉綁（`AC-02b(4)`） |
-| **MEM-X4（禁止）** | `UNBOUND_ISSUED`（另一列 M2） | 已綁定 M1 之社員帳號持 M2 之正確姓名、手機與 `bind_code` 嘗試綁定第 2 筆會員列 M2 | `caller_sub` 已存在於名冊另一列 M1 | **拒絕（M1 維持 `BOUND`、M2 維持 `UNBOUND_ISSUED`）** | 嚴格禁止單一 LINE 帳號重複綁定多個會員身分（`AC-02b(5)`、`INV-06`） |
+| **MEM-T1** | `UNBOUND_ISSUED` | 已驗證非會員送出首次綁定請求 → GAS（全域鎖） | 1. `id_token` 經官方驗章有效取得 `caller_sub`；<br>2. 重讀全表確認 `caller_sub` **未出現於名冊任何一列**（`0` 列相符）；<br>3. 目標會員列 `line_sub == ""` 且 `bind_code` 符合 `^[A-Za-z0-9]{6,32}$`；<br>4. 請求之去空白姓名、正規化手機（10 碼純數字）與非空 `bind_code` 三者與該列 **100% 相符** | `BOUND`：原子寫入 `line_sub = caller_sub`、`bound_at = 當前時間戳`、**清空 `bind_code = ""`** 並 `flush()` 後釋放鎖（`AC-02b(3)`） | 若與幹部手動改碼併發：先取得全域鎖者先執行；若幹部先改為新碼，山友持舊碼重讀後因碼不符走 `MEM-X2` 拒絕；若山友先完成 `MEM-T1` 寫入 `line_sub`，隨後幹部觸發器進入鎖內走 `MEM-T3` 拒絕未解綁配碼 |
+| **MEM-T2** | `BOUND`（或 `ANOMALY_BOUND_WITH_CODE`） | 授權幹部於試算表清空 `line_sub`（與 `bound_at`），選填新 `bind_code` → 名冊觸發器（全域鎖） | 幹部核實身分後將 `line_sub` 清空（若漏清 `bound_at`，觸發器鎖內同步清空 `bound_at`） | 若同時填妥合法新 `bind_code` 則進入 **`UNBOUND_ISSUED`**，否則進入 **`UNBOUND_LOCKED`**；原 `line_sub` 即刻降為 `非會員`，真正會員可持新碼走 `MEM-T1` 重綁（`AC-02d`） | — |
+| **MEM-T3（異常收斂）** | `ANOMALY_BOUND_WITH_CODE` | 幹部未清空 `line_sub` 即誤填 `bind_code` → 名冊觸發器（全域鎖） | 鎖內重讀檢出該列 `line_sub != ""` 且 `bind_code != ""` | 收斂回 **`BOUND`**：鎖內清空誤填之 `bind_code = ""` 並於審計欄寫入提示（須先清空 `line_sub` 解綁再配新碼） | 觸發器收斂前若有線上綁定請求，一律由 `MEM-X3` 攔截拒絕 |
+| **MEM-T4（異常收斂）** | `ANOMALY_DUPLICATE_SUB`（或手填非空 `line_sub`） | 幹部手動於試算表填入／貼上重複或非空 `line_sub` → 名冊觸發器（全域鎖） | 鎖內檢出幹部手動編輯寫入非空 `line_sub`（尤其與既有綁定列重複時） | 鎖內清空該次違規手填之 `line_sub` 與 `bound_at`（依該列是否有合法 `bind_code` 回到 `UNBOUND_ISSUED` 或 `UNBOUND_LOCKED`），寫入審計告警 | 觸發器收斂前若有該 `line_sub` 請求，一律由 `MEM-X5` Fail-Closed 攔截 |
+| **MEM-X1（禁止）** | 任意狀態 | 無 `id_token`、空 `id_token` 或無效／偽造 `id_token` 送出綁定 | 驗章失敗或缺漏 | **拒絕（維持原狀態）** | 即使附帶偽造 `userId` 或正確 `bind_code` 一律回傳 `status = "error"`（`AC-02a`） |
+| **MEM-X2（禁止）** | `UNBOUND_ISSUED` 或 `UNBOUND_LOCKED` | 缺漏 `bind_code`、送空字串 `""`、格式不合法或與名冊不符／已作廢舊碼 | `bind_code` 為空、格式不符或不相等 | **拒絕（維持原狀態）** | 防堵冒綁與空字串配對漏洞（`AC-02b(1)`、`AC-02b(4)`、`AC-02d(2)`） |
+| **MEM-X3（禁止）** | `BOUND` 或 `ANOMALY_BOUND_WITH_CODE` | 任何帳號嘗試線上綁定 `line_sub != ""` 之會員列（含幹部誤留非空 `bind_code` 尚未被觸發器清除時） | 目標列 `line_sub != ""` | **拒絕（維持原 `line_sub` 不被覆寫）** | 已綁定列絕不可經線上 API 覆寫轉綁（`AC-02b(4)`） |
+| **MEM-X4（禁止）** | `UNBOUND_ISSUED`（另一列 M2） | 已綁定 M1 之社員帳號持 M2 正確資料與 `bind_code` 嘗試再綁定 M2 | `caller_sub` 已存在於名冊另一列 | **拒絕（M1、M2 均不變）** | 禁止單一 LINE 帳號綁定多筆會員（`AC-02b(5)`、`INV-06`） |
+| **MEM-X5（禁止）** | `ANOMALY_DUPLICATE_SUB` | `caller_sub` 異常重複出現於名冊 `>= 2` 列時呼叫綁定或以社員身分送出報名 | 名冊相符列數 `>= 2` | **Fail-Closed 拒絕（回傳 `status = "error"`）** | 嚴格禁止於名冊衝突時猜測會員列或帶入錯誤投保個資 |
 
 ---
 
@@ -178,7 +202,7 @@ stateDiagram-v2
 | **REG-T5** | `候補` | 幹部選取 `admin_action = 遞補正取` → GAS 編輯觸發器（全域鎖） | 1. **`當下有效正取人數 + 1 <= effective_max_people`**（容量條件，`INV-02`）；<br>2. **此列為同場次所有 `pay_status == 候補` 紀錄中 `seq_no` 最小者**（FIFO 第 1 順位條件，`INV-04`） | **`未繳`** | 清空 `admin_action`，`admin_action_result` 寫入遞補核准紀錄與時間戳；不發送收款通知（`AC-06d(3)`、`AC-07c(1)`） |
 | **REG-T6** | `未繳` 或 `對帳中` | 幹部選取 `admin_action = 確認收款已繳` → GAS 編輯觸發器（全域鎖） | 原狀態屬於有效正取 `{未繳, 對帳中}`（不增加有效正取總人數） | **`已繳`** | 清空 `admin_action`，更新 `admin_action_result`，並於同一交易銜接執行 4.4 節 `notify_state` 收款推播狀態機（`AC-07a`） |
 | **REG-T7** | `候補` | 幹部直接對候補列選取 `admin_action = 確認收款已繳` → GAS 編輯觸發器（全域鎖） | 必須**同時滿足 `REG-T5` 之兩項條件**：<br>1. `當下有效正取人數 + 1 <= effective_max_people`；<br>2. 此列為同場次所有 `pay_status == 候補` 紀錄中 `seq_no` 最小之第 1 順位 | **`已繳`** | 清空 `admin_action`，原子遞補並銷帳為 `已繳`，銜接執行 4.4 節 `notify_state` 收款推播狀態機 |
-| **REG-T8** | `未繳`、`對帳中`、`已繳` 或 `候補` | 幹部選取 `admin_action = 標記取消` → GAS 編輯觸發器（全域鎖） | 原狀態非 `取消` | **`取消`** | 清空 `admin_action`，寫入取消結果紀錄；若原為有效正取則釋出 1 名正取額度，若原為前序 `候補` 則釋出第 1 順位予下一 `seq_no` 候補；不發送收款通知（`AC-06d`、`AC-07c(1)`） |
+| **REG-T8** | `未繳`、`對帳中`、`已繳` 或 `候補` | 幹部選取 `admin_action = 標記取消` → GAS 編輯觸發器（全域鎖） | 原狀態非 `取消`（因收款推播全程持有同一全域鎖，`REG-T8` 與正常推播嚴格互斥排序，僅在前次執行緒崩潰釋放鎖時才可能遇到殘留 `notify_state == SENDING`） | **`取消`** | 清空 `admin_action`，寫入取消結果紀錄；若原為有效正取則釋出 1 名正取額度，若原為前序 `候補` 則釋出第 1 順位；**保留既有 `notify_state`、`notify_retry_key` 與 `notified_at` 稽核值不清空**（若遇到崩潰殘留 `notify_state == SENDING`，則同步原子收斂為 `UNKNOWN_LOCKED` 並補記告警）；不發送收款通知，且轉為 `取消` 後依 `NTF-X2` 永久禁止任何通知重試（`AC-06d`、`AC-07c(1)`） |
 
 #### 3. `pay_status` 全部禁止轉移與邊界／併發攔截（Forbidden Transitions）明細表
 
@@ -217,17 +241,23 @@ stateDiagram-v2
     SENDING --> SENDING : 併發第2執行緒或崩潰殘留 SENDING 後收到重試指令（鎖內視同結果未明永久拒絕，0 次外部 API 呼叫）
 ```
 
-#### 2. `notify_state` 允許／禁止轉移與併發保護明細表
+#### 2. 全域鎖持有時序、取消交錯保護與 `notify_state` 允許／禁止轉移明細表
+
+- **全域排隊鎖持有與釋放時點（杜絕正常執行下之在途取消交錯）**：
+  - 執行 `確認收款已繳`（`NTF-T1`）或 `重試收款通知`（`NTF-T5`）時，GAS **於單次全域排隊鎖持有期間內不釋放鎖**，連續完成三個步驟：(1) 狀態核驗、寫入 `pay_status = 已繳`（若原未為 `已繳`）、`notify_state = SENDING`、新 UUID `notify_retry_key`、清空 `admin_action` 並強制 `flush()` 落盤；(2) 以有界短逾時（例如 `<= 10` 秒）呼叫外部 LINE Push API；(3) 依回應寫回最終 `notify_state`（`SENT` / `FAILED_RETRYABLE` / `UNKNOWN_LOCKED`）與通知紀錄並強制 `flush()`，**完成步驟 (3) 後才釋放全域排隊鎖**。
+  - 因此，在推播請求在途期間若有 `標記取消` 觸發器同時啟動，`標記取消` 必須排隊等待步驟 (3) 收斂完成並釋放鎖後才進入鎖內執行 `(已繳, {SENT | FAILED_RETRYABLE | UNKNOWN_LOCKED}) -> (取消, 原 notify_state)`。
+- **極端異常交錯下之 `取消` 終態不覆寫保護（Post-Call Re-Read Rule）**：
+  - 步驟 (3) 寫回前，程式必須再次讀取該列當下 `pay_status`：萬一因執行環境異常失去鎖而使該列已被 `REG-T8` 改為 `取消`（即當下為 `(取消, SENDING)` 或已被正規化為 `(取消, UNKNOWN_LOCKED)`），步驟 (3) **絕對不得改寫 `pay_status`**（嚴格保持 `pay_status == 取消` 單向終態，`INV-05`），僅單獨更新 `notify_state` 與新增通知稽核紀錄；且一旦 `pay_status == 取消`，即便 `notify_state` 記為 `FAILED_RETRYABLE`，後續亦依 `NTF-X2` 永久拒絕一切重試通知。
 
 | 轉移／攔截編號 | 原 `(pay_status, notify_state)` | 觸發指令與情境 | 鎖內先佔位與外部呼叫行為 | 目標 `(pay_status, notify_state)` 與紀錄結果 | 對應驗收條件 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **NTF-T1（首次先佔位）** | `({未繳, 對帳中} 或通過容量+第1順位之 候補, EMPTY)` | `admin_action = 確認收款已繳` | 全域鎖內原子更新 `pay_status = 已繳`、`notify_state = SENDING`、產生唯一 UUID `notify_retry_key`、清空 `admin_action` 並**強制 `flush()` 落盤**後，帶 `X-Line-Retry-Key` 呼叫 LINE Push API | 先進入 `(已繳, SENDING)`，再依 HTTP 回應收斂至 `NTF-T2`、`NTF-T3` 或 `NTF-T4` | `AC-07a`、`AC-07b(1)` |
-| **NTF-T2（明確成功）** | `(已繳, SENDING)` | LINE Push 回傳 HTTP `200` 或同鍵 HTTP `409` | 鎖定更新最終狀態 | **`(已繳, SENT)`**：寫入非空 `notified_at`，通知紀錄分頁新增 `SUCCESS` | `AC-07a` |
-| **NTF-T3（明確 4xx 未投遞）** | `(已繳, SENDING)` | LINE Push 回傳 HTTP `400` / `401` / `403` / `404` | LINE 官方保證 `0` 則投遞 | **`(已繳, FAILED_RETRYABLE)`**：`pay_status` 維持 `已繳`、`notified_at` 維持空，通知紀錄分頁新增 `FAILED` 與狀態碼 | `AC-07c(2)` |
-| **NTF-T4（結果未明鎖定）** | `(已繳, SENDING)` | LINE Push 發生逾時、網路中斷或 HTTP `5xx` | 無法排除伺服器已投遞，禁止自動或人工重送 | **`(已繳, UNKNOWN_LOCKED)`**：`notified_at` 維持空，通知紀錄分頁新增 `UNKNOWN_LOCKED` 告警，`admin_action_result` 標示結果未明已鎖定禁重送 | `AC-07b(2)` |
-| **NTF-T5（合法 4xx 後重試）** | `(已繳, FAILED_RETRYABLE)` | 山友加好友後，幹部下達 `重試收款通知` 或 `確認收款已繳` | 全域鎖內確認 `pay_status == 已繳` 且 `notify_state == FAILED_RETRYABLE`，指派新 UUID `notify_retry_key`、寫入 `notify_state = SENDING` 並 `flush()` 後呼叫 LINE Push API | 先進入 `(已繳, SENDING)`，再收斂至 `SENT`（或再次 `FAILED_RETRYABLE` / `UNKNOWN_LOCKED`） | `AC-07c(2)` |
-| **NTF-X1（併發雙觸發／已送達／未明終態攔截）** | `(已繳, {SENDING, SENT, UNKNOWN_LOCKED})` | 併發第 2 個觸發執行緒、幹部重複點選 `確認收款已繳`，或於逾時／崩潰殘留 `SENDING`／`UNKNOWN_LOCKED` 後點選 `重試收款通知` | 全域鎖內見 `notify_state` 為 `SENDING`、`SENT` 或 `UNKNOWN_LOCKED`，**立即拒絕發送（`0` 次外部 Push API 呼叫、絕不改寫 `notify_retry_key`）** | 維持原 `(已繳, SENDING / SENT / UNKNOWN_LOCKED)`（殘留 `SENDING` 亦可於 `admin_action_result` 明確標記等同 `UNKNOWN_LOCKED` 已永久鎖定） | `AC-07a`、`AC-07b(1)`、`AC-07b(2)`、`INV-07` |
-| **NTF-X2（非已繳狀態禁重試通知）** | `(pay_status != 已繳, 任意 notify_state)`（含 `未繳`、`對帳中`、`候補`、或已轉為 `取消` 之列） | 幹部誤對尚未銷帳或已 `取消` 之列下達 `重試收款通知` | 全域鎖內檢出 `pay_status != 已繳`，**立即拒絕（`0` 次外部 Push API 呼叫）**，清空 `admin_action` | 原 `(pay_status, notify_state)` 完全不變，`admin_action_result` 記錄 `拒絕：僅限「已繳」且通知狀態為可重試失敗之紀錄可重試通知` | `AC-07c(1)`、`INV-05`、`INV-07` |
+| **NTF-T1（首次先佔位）** | `({未繳, 對帳中} 或通過容量+第1順位之 候補, EMPTY)` | `admin_action = 確認收款已繳` | 全域鎖持有期間內原子更新 `pay_status = 已繳`、`notify_state = SENDING`、產生唯一 UUID `notify_retry_key`、清空 `admin_action` 並**強制 `flush()` 落盤**後，於同一鎖內帶 `X-Line-Retry-Key` 以有界逾時呼叫 LINE Push API | 先進入 `(已繳, SENDING)`，再於同一鎖釋放前依 HTTP 回應收斂至 `NTF-T2`、`NTF-T3` 或 `NTF-T4` | `AC-07a`、`AC-07b(1)` |
+| **NTF-T2（明確成功）** | `(已繳, SENDING)`（或極端異常交錯下之 `(取消, SENDING)`） | LINE Push 回傳 HTTP `200` 或同鍵 HTTP `409` | 同一鎖內寫回（寫回前重檢 `pay_status`，若已為 `取消` 則絕不改回 `已繳`） | **`(原 pay_status [已繳 或 取消], SENT)`**：寫入非空 `notified_at`，通知紀錄分頁新增 `SUCCESS` 並 `flush()` 後釋放鎖 | `AC-07a` |
+| **NTF-T3（明確 4xx 未投遞）** | `(已繳, SENDING)`（或極端異常交錯下之 `(取消, SENDING)`） | LINE Push 回傳 HTTP `400` / `401` / `403` / `404` | LINE 官方保證 `0` 則投遞；寫回前重檢 `pay_status` 不覆寫 `取消` | **`(原 pay_status [已繳 或 取消], FAILED_RETRYABLE)`**：`notified_at` 維持空，通知紀錄新增 `FAILED` 與狀態碼（若 `pay_status == 取消`，後續仍由 `NTF-X2` 永久禁止重試） | `AC-07c(2)` |
+| **NTF-T4（結果未明鎖定）** | `(已繳, SENDING)`（或極端異常交錯下之 `(取消, SENDING)`） | LINE Push 發生逾時、網路中斷或 HTTP `5xx`（或 `REG-T8` 清理前次崩潰殘留之 `SENDING`） | 無法排除伺服器已投遞，禁止自動或人工重送；寫回前重檢 `pay_status` 不覆寫 `取消` | **`(原 pay_status [已繳 或 取消], UNKNOWN_LOCKED)`**：`notified_at` 維持空，通知紀錄新增 `UNKNOWN_LOCKED` 告警，`admin_action_result` 標示結果未明已鎖定禁重送 | `AC-07b(2)` |
+| **NTF-T5（合法 4xx 後重試）** | `(已繳, FAILED_RETRYABLE)` | 山友加好友後，幹部下達 `重試收款通知` 或 `確認收款已繳` | 全域鎖持有期間內確認 **`pay_status == 已繳` 且 `notify_state == FAILED_RETRYABLE`**，指派新 UUID `notify_retry_key`、寫入 `notify_state = SENDING` 並 `flush()` 後於同一鎖內呼叫 LINE Push API | 先進入 `(已繳, SENDING)`，再於同一鎖釋放前收斂至 `SENT`（或再次 `FAILED_RETRYABLE` / `UNKNOWN_LOCKED`） | `AC-07c(2)` |
+| **NTF-X1（併發雙觸發／已送達／未明終態攔截）** | `(已繳, {SENDING, SENT, UNKNOWN_LOCKED})` | 併發第 2 個觸發執行緒、幹部重複點選 `確認收款已繳`，或於逾時／崩潰殘留 `SENDING`／`UNKNOWN_LOCKED` 後點選 `重試收款通知` | 全域鎖內見 `notify_state` 為 `SENDING`、`SENT` 或 `UNKNOWN_LOCKED`，**立即拒絕發送（`0` 次外部 Push API 呼叫、絕不改寫 `notify_retry_key`）** | 維持原 `(已繳, SENDING / SENT / UNKNOWN_LOCKED)`（若為前次崩潰殘留 `SENDING`，可於鎖內同步標註收斂為 `UNKNOWN_LOCKED` 永久鎖定） | `AC-07a`、`AC-07b(1)`、`AC-07b(2)`、`INV-07` |
+| **NTF-X2（非已繳狀態與已取消列禁重試通知）** | `(pay_status != 已繳, 任意 notify_state)`（含 `未繳`、`對帳中`、`候補`，以及原為 `(已繳, FAILED_RETRYABLE)` 後經 `REG-T8` 轉為 **`(取消, FAILED_RETRYABLE)`** 之列） | 幹部誤對尚未銷帳或已 `取消` 之列下達 `重試收款通知`（或對 `取消` 列下達 `確認收款已繳`） | 全域鎖內檢出 `pay_status != 已繳`，**立即拒絕（`0` 次外部 Push API 呼叫）**，清空 `admin_action` | 原 `(pay_status, notify_state)` 完全不變，`admin_action_result` 記錄 `拒絕：僅限「已繳」且通知狀態為可重試失敗之紀錄可重試通知` | `AC-07c(1)`、`INV-05`、`INV-07` |
 
 ---
 
