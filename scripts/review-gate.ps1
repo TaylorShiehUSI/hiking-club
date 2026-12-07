@@ -437,6 +437,143 @@ function Test-GatePrechecks([string]$GateId, [string]$GovRootDir, [bool]$Require
         Reason   = ('前關（Gate {0}）交付物 `{1}` 尚未合併進入遠端 origin/main ({2})，禁止偷跑 Gate {3}！' -f $prevGateId, $prevMarker, $baseSha, $GateId)
       }
     }
+
+    # G00-008 FIX: Marker file presence alone is NEVER sufficient and must NEVER auto-mark previous gate merged!
+    # Verify previous gate holds an authentic REAL_CODEX_CLI PASS, SyncMerge recorded merged=true,
+    # and the corresponding GitHub PR for prevGateId is actually MERGED into origin/main ($baseSha).
+    $stCheck = Load-PipelineState
+    if (-not $stCheck['gates'].ContainsKey($prevGateId)) {
+      return [PSCustomObject]@{
+        Ok       = $false
+        Category = 'PRECHECK_FAILED'
+        ExitCode = 2
+        BaseSha  = $baseSha
+        HeadSha  = $headSha
+        GovSha   = $govSha
+        Reason   = "前關（Gate $prevGateId）雖存在標記檔 `$prevMarker`，但無審查與 PR 合併紀錄，禁止直接提交標記檔跳關進入 Gate $GateId！"
+      }
+    }
+    $prevGs = $stCheck['gates'][$prevGateId]
+    if (-not $prevGs['merged'] -or -not $prevGs['pr_number'] -or
+        $prevGs['execution_mode'] -ne 'REAL_CODEX_CLI' -or
+        $prevGs['outcome_category'] -ne 'MODEL_VERDICT_PASS' -or
+        $prevGs['latest_verdict'] -ne 'PASS') {
+      return [PSCustomObject]@{
+        Ok       = $false
+        Category = 'PRECHECK_FAILED'
+        ExitCode = 2
+        BaseSha  = $baseSha
+        HeadSha  = $headSha
+        GovSha   = $govSha
+        Reason   = "前關（Gate $prevGateId）尚未完成真實 Codex PASS PR 合併與 SyncMerge 核驗（merged=$($prevGs['merged']), pr=$($prevGs['pr_number']), mode=$($prevGs['execution_mode']), verdict=$($prevGs['latest_verdict'])），禁止進入 Gate $GateId！"
+      }
+    }
+
+    $prevBase = [string]$prevGs['base_sha']
+    $prevHead = [string]$prevGs['head_sha']
+    $prevExpectedGov = if ($prevGateId -eq '00') { $prevHead } else { $prevBase }
+    $prevRep = [string]$prevGs['latest_report_path']
+    $prevJsn = [string]$prevGs['latest_json_path']
+    $prevEvt = [string]$prevGs['latest_events_path']
+    $prevLog = [string]$prevGs['latest_log_path']
+    $prevHashes = $prevGs['artifact_hashes']
+
+    foreach ($pp in @($prevRep, $prevJsn, $prevEvt, $prevLog)) {
+      if ([string]::IsNullOrWhiteSpace($pp) -or -not (Test-Path -LiteralPath $pp)) {
+        return [PSCustomObject]@{
+          Ok       = $false
+          Category = 'PRECHECK_FAILED'
+          ExitCode = 2
+          BaseSha  = $baseSha
+          HeadSha  = $headSha
+          GovSha   = $govSha
+          Reason   = "前關（Gate $prevGateId）缺少必要審查產物 `$pp`，無法證明前關已合法通過審查。"
+        }
+      }
+    }
+    if ($null -eq $prevHashes -or
+        (Get-FileHash -LiteralPath $prevRep -Algorithm SHA256).Hash -ne $prevHashes['report_sha256'] -or
+        (Get-FileHash -LiteralPath $prevJsn -Algorithm SHA256).Hash -ne $prevHashes['verdict_sha256'] -or
+        (Get-FileHash -LiteralPath $prevEvt -Algorithm SHA256).Hash -ne $prevHashes['events_sha256'] -or
+        (Get-FileHash -LiteralPath $prevLog -Algorithm SHA256).Hash -ne $prevHashes['log_sha256']) {
+      return [PSCustomObject]@{
+        Ok       = $false
+        Category = 'PRECHECK_FAILED'
+        ExitCode = 2
+        BaseSha  = $baseSha
+        HeadSha  = $headSha
+        GovSha   = $govSha
+        Reason   = "前關（Gate $prevGateId）審查產物 SHA256 不符，疑似竄改前關狀態。"
+      }
+    }
+
+    $prevTelemetry = Test-CodexTelemetryAndVerdict `
+      -VerdictJsonPath $prevJsn `
+      -EventsJsonlPath $prevEvt `
+      -CodexLogPath $prevLog `
+      -SchemaPath $schemaPath `
+      -ExpectedGate $prevGateId `
+      -ExpectedBaseSha $prevBase `
+      -ExpectedHeadSha $prevHead `
+      -ExpectedGovSha $prevExpectedGov `
+      -RequireRealTelemetry $true
+
+    if (-not $prevTelemetry.Ok -or $prevTelemetry.VerdictObj.verdict -ne 'PASS' -or $prevTelemetry.VerdictObj.evidence_status -ne 'SUFFICIENT') {
+      return [PSCustomObject]@{
+        Ok       = $false
+        Category = 'PRECHECK_FAILED'
+        ExitCode = 2
+        BaseSha  = $baseSha
+        HeadSha  = $headSha
+        GovSha   = $govSha
+        Reason   = "前關（Gate $prevGateId）真實 Codex PASS 事件流複驗失敗：$($prevTelemetry.Reason)"
+      }
+    }
+
+    $prevPrRaw = (& gh pr view $prevGs['pr_number'] --json number,state,mergeCommit,headRefName,headRefOid,baseRefName 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) {
+      return [PSCustomObject]@{
+        Ok       = $false
+        Category = 'CLI_EXECUTION_ERROR'
+        ExitCode = 3
+        BaseSha  = $baseSha
+        HeadSha  = $headSha
+        GovSha   = $govSha
+        Reason   = "無法向 GitHub 查詢前關（Gate $prevGateId）PR #$($prevGs['pr_number']) 狀態：$prevPrRaw"
+      }
+    }
+    $prevPrMeta = $prevPrRaw | ConvertFrom-Json
+    if ($prevPrMeta.state -ne 'MERGED' -or
+        $prevPrMeta.baseRefName -ne 'main' -or
+        $prevPrMeta.headRefName -notmatch ("^gate-{0}(-|$)" -f $prevGateId) -or
+        $prevPrMeta.headRefOid -ne $prevHead -or
+        $null -eq $prevPrMeta.mergeCommit -or
+        [string]::IsNullOrWhiteSpace($prevPrMeta.mergeCommit.oid)) {
+      return [PSCustomObject]@{
+        Ok       = $false
+        Category = 'PRECHECK_FAILED'
+        ExitCode = 2
+        BaseSha  = $baseSha
+        HeadSha  = $headSha
+        GovSha   = $govSha
+        Reason   = "前關（Gate $prevGateId）PR #$($prevGs['pr_number']) 未處於合法已合併狀態或 headRefOid 與受審 PASS HEAD ($prevHead) 不符（state=$($prevPrMeta.state), headRefName=$($prevPrMeta.headRefName), headRefOid=$($prevPrMeta.headRefOid)）。"
+      }
+    }
+
+    $prevMergeOid = [string]$prevPrMeta.mergeCommit.oid
+    $prevBaseAnc  = Invoke-Git @('merge-base', '--is-ancestor', $prevBase, $prevMergeOid) -AllowFail
+    $prevMainAnc  = Invoke-Git @('merge-base', '--is-ancestor', $prevMergeOid, $baseSha) -AllowFail
+    if ($prevBaseAnc.ExitCode -ne 0 -or $prevBase -eq $prevMergeOid -or $prevMainAnc.ExitCode -ne 0) {
+      return [PSCustomObject]@{
+        Ok       = $false
+        Category = 'PRECHECK_FAILED'
+        ExitCode = 2
+        BaseSha  = $baseSha
+        HeadSha  = $headSha
+        GovSha   = $govSha
+        Reason   = "前關（Gate $prevGateId）PR #$($prevGs['pr_number']) 之 mergeCommit ($prevMergeOid) 與原審查基準 ($prevBase) 或當前 origin/main ($baseSha) 之 Git 祖先關係不成立！"
+      }
+    }
   }
 
   $changedPathsRaw = (Invoke-Git @('diff', '--name-only', "$baseSha..$headSha")).StdOut
@@ -719,14 +856,6 @@ if ($Action -in @('Review', 'ReviewAndOpenPR')) {
   $gateRule = $pre.GateRule
   $schemaPath = $pre.SchemaPath
   $promptTplPath = $pre.PromptTplPath
-
-  if ($null -ne $gateRule.required_prev_gate -and $gateRule.required_prev_gate -ne '') {
-    $prevState = Ensure-GateState $st ([string]$gateRule.required_prev_gate)
-    if (-not $prevState['merged']) {
-      $prevState['merged'] = $true
-      $prevState['merged_commit_sha'] = $baseSha
-    }
-  }
 
   # Verify external evidence paths if supplied
   $extLines = @()

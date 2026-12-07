@@ -34,10 +34,10 @@
 
 ---
 
-## 三、治理防竄改、零信任開 PR 與合併續關核驗機制（對應 `G00-001`～`G00-007` 強化設計）
+## 三、治理防竄改、零信任開 PR 與合併續關核驗機制（對應 `G00-001`～`G00-008` 強化設計）
 
 1. **工作樹外可信啟動組件與無參數旁路基準治理鎖定（解決 `G00-002`、`G00-006`、`G00-007`）**：
-   - **Gate 0–7 全程零執行候選工作樹腳本（`G00-006`、`G00-007`）**：完整可信啟動組件部署於工作樹外 `%LOCALAPPDATA%\hiking-club-gate-runner\bin\`（含 `invoke-gate.ps1`［SHA256: `D1BB4B0D84A252224A3F96951840E679A4AC9CDD0A7B118F636A2B439BAD796A`］與 `bin\scripts\review-gate.ps1`［SHA256: `164115468C71A7B9E1ABE62643322B1501A1F3D530CD581FFD5D78A3A315764A`］等基準組件）。
+   - **Gate 0–7 全程零執行候選工作樹腳本（`G00-006`、`G00-007`）**：完整可信啟動組件部署於工作樹外 `%LOCALAPPDATA%\hiking-club-gate-runner\bin\`（含 `invoke-gate.ps1`［SHA256: `D1BB4B0D84A252224A3F96951840E679A4AC9CDD0A7B118F636A2B439BAD796A`］與 `bin\scripts\review-gate.ps1`［SHA256: `D5024A463A8234AC49BCA0AF44B244E2806C7F34567943354605BAA07BCEAEB2`］等基準組件）。
      - **Gate 0 首審（尚未合併進 `origin/main` 前）**：`invoke-gate.ps1` 直接呼叫工作樹外 `bin\scripts\review-gate.ps1`，**絕不執行候選工作樹（`$RepoDir`）內任何 `.ps1` 腳本**，候選工作樹內之腳本僅作為被 Codex 唯讀沙盒審查之被動文字資料；且 `review-gate.ps1` 對 Gate 00–07 全關卡均拒絕從工作樹內直接執行（Exit `2`）。
      - **Gate 0 合併進 `main` 後（Gate 0 `SyncMerge` 與 Gate 1–7 全程）**：工作樹外 `invoke-gate.ps1` 在未執行候選工作樹任何腳本前，先向 `origin/main` 核驗自身 SHA256、檢查 `git diff origin/main..HEAD` 與工作樹狀態確認候選分支未修改全部 6 份治理檔案，再直接自 `origin/main` 提取基準治理檔至唯一暫存目錄執行。
    - **無公開跳過參數（`G00-002`）**：`scripts/trusted-launcher.ps1` 與 `scripts/review-gate.ps1` **不提供任何可跳過治理鎖之公開參數**（無 `-LockedGovernanceDir`、無外部 `-CodexPath` 覆寫）。
@@ -58,6 +58,9 @@
      1. 重新驗證本關 4 份審查產物之 SHA256、鎖定 JSON Schema 與 JSONL 真實事件流確為本關（`gate == $Gate`）之 `REAL_CODEX_CLI` `PASS`，且 `reviewedBase..reviewedHead` 路徑與必要交付物完全符合本關規則；
      2. 查詢 GitHub `gh pr view` 核對該 PR 之 `baseRefName == 'main'`、`headRefName` 符合本關分支慣例 `^gate-$Gate(-|$)` 且 **`headRefOid == reviewed_head_sha`**（杜絕將 `pr_number` 指向其他已合併 PR 冒充過關）；
      3. 針對已合併（`MERGED`）之 PR，考慮 `main` 前進後 GitHub `baseRefOid` 可能隨目標分支移動，改以**固定原始審查基準 `reviewed_base_sha` 與 Git 合併祖先關係**核驗：驗證 `reviewed_base_sha` 為 `reviewed_head_sha` 與 `mergeCommit.oid` 之共同嚴格祖先（`reviewed_base_sha != mergeCommit.oid`）、`mergeCommit.oid` 已進入 `origin/main`，且本關所有必要交付物均存在於 `origin/main`，並強制 `NextGate` 僅能依序遞增（`Gate + 1`）。
+
+4. **下一關前置檢查強制核驗前關 PR 真實合併關係（解決 `G00-008`）**：
+   - `Test-GatePrechecks` 於 Gate 1–7 **絕不僅憑前關標記檔存在即放行，亦絕不自行改寫前關 `merged` 狀態**；除檢查 `origin/main` 存在前關標記檔外，強制重驗前關 4 份真實 Codex `PASS` 審查產物之 SHA256 與 JSONL 事件流、確認 `SyncMerge` 已標記 `merged == true`，並即時呼叫 `gh pr view` 核實前關 PR 處於 `MERGED`、`headRefName` 符合前關分支、`headRefOid == 前關受審 PASS HEAD`，且前關 PR 之 `mergeCommit.oid` 為前關 `reviewed_base_sha` 之子孫並已進入當前 `origin/main`。
 
 ---
 
@@ -90,6 +93,7 @@
 | **TEST-TL5A/B** | Gate 0 首審防弊 | 未合併前之 Gate 0 候選分支將工作樹 `scripts/review-gate.ps1` 改寫為惡意繞過載荷 `GATE0_EVIL_PAYLOAD_EXECUTED`，呼叫工作樹外 `invoke-gate.ps1 -Gate 00`；另測直接執行工作樹 `scripts/review-gate.ps1 -Gate 00` | 惡意候選腳本**零執行**（改跑工作樹外 `bin\scripts\review-gate.ps1`）；直接執行工作樹腳本亦以 Exit `2` 阻斷 | 通過攔截（`TEST_TL5A_GATE0_EVIL_PAYLOAD_EXECUTED=False`、`TEST_TL5B_DIRECT_WORKTREE_GATE0_EXIT=2`）<br>`runner-data\reports\round5-g004-g007-tests.log`<br>SHA256: `1AF85707CD1F0835B070B280B5CB056B153EA44051579841A0BD1A1F5ABD22FF` |
 | **TEST-SM4** | 合併中繼資料防弊 | 以真實 Codex CLI `PASS` 事件流（`be6a90fa...`）通過事件流核驗後，模擬 PR #1 `headRefOid` 不符（指向其他提交）並呼叫 `SyncMerge` | 穿越事件流檢查後，精準於 PR `headRefOid` 綁定檢查處拋出例外阻斷 | 通過攔截（`TEST_SM4_WRONG_HEADREFOID_AFTER_TELEMETRY_BLOCKED=True`，詳見上方 `round5-g004-g007-tests.log`） |
 | **TEST-SM5** | 已合併 PR 續關驗證 | 真實 Codex CLI `PASS` 分支合併入 `origin/main`（`619e4f64...`）且 PR `baseRefOid` 隨 `main` 前進後，呼叫 `SyncMerge -Gate 01 -NextGate 02 -NextBranchName gate-02-definitions` | `SyncMerge` 依固定 `reviewedBase` 與 `mergeCommit` 祖先關係核驗成功（Exit `0`），自動快轉 `main` 並切出 `gate-02-definitions` 分支 | 通過驗證（`TEST_SM5_MERGED_PR_ADVANCED_BASEREFOID_EXIT=0`、`MatchesMergeCommit=True`，詳見上方 `round5-g004-g007-tests.log`） |
+| **TEST-PG1/2** | 前關 PR 未合併阻擋 | `origin/main` 已直接提交前關標記檔 `docs/01-requirements.md`，但：(1) 無前關 PR 合併紀錄；或 (2) 雖有真實 `PASS` 事件流但 GitHub PR 仍為 `OPEN` 未合併，嘗試送審 `-Gate 02` | 兩者皆以 `PRECHECK_FAILED`（Exit `2`）阻斷，且前關 `merged` 狀態保持 `False` 未被改寫 | 通過攔截（`TEST_PG1=2`、`TEST_PG1_PREV_GATE_MERGED_MUTATED=False`、`TEST_PG2=2`）<br>`runner-data\reports\round6-g008-prev-pr-tests.log`<br>SHA256: `9F8D344CC98279AA3932090FB752F83CFE5952FF6203E55DEAFAEE7A56C39F94` |
 
 ### 4.2 真實 Codex CLI（`REAL_CODEX_CLI`）端對端「送審 → `BLOCK` → 修正新 `HEAD` → 重審 `PASS` → `HEAD` 變動失效」演練
 
