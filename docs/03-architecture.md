@@ -27,7 +27,7 @@ flowchart TB
         GAS_WEB["GAS Web App（doPost / doGet）<br/>以系統權威帳號執行（Execute as: Me）"]
         GAS_TRIG["單一安裝型 onEdit 觸發器<br/>+ 安裝型每 1~5 分鐘定時補償觸發器（CMD-H1）"]
         GAS_LOCK["LockService.getScriptLock()<br/>全域排隊互斥鎖"]
-        GAS_PROP["GAS ScriptProperties 私密儲存區<br/>BIND_REG:&lt;member_id&gt; / CMD_CLAIM:&lt;row_key&gt;<br/>BIND_HMAC_SECRET / LINE 憑證設定"]
+        GAS_PROP["試算表外伺服器私密權威儲存層<br/>熱資料：GAS ScriptProperties（定長 BIND_REG / 分片 BIND_CONSUMED / CMD_CLAIM / 密鑰）<br/>冷溢位：GAS 擁有者專屬私密 Drive JSON 封存檔（Copy-on-Write + SHA256 校驗）"]
         SHEETS_API["Google Sheets API v4 Advanced Service<br/>Spreadsheets.batchUpdate（原子寫入 / FindReplace CAS / CAS_LOCK）<br/>+ Spreadsheets.Values.get（繞過快取直讀最新格值）"]
         SHEET["私密 Google 試算表（共用：受限 Restricted）<br/>硬保護系統權威欄 vs. 幹部輸入／指令欄<br/>（Activities / Members / Registrations / Notifications）"]
     end
@@ -45,7 +45,7 @@ flowchart TB
     GAS_LOCK --> GAS_PROP
     GAS_LOCK --> SHEETS_API
     SHEETS_API <--> SHEET
-    GAS_LOCK -->|鎖內先佔位 SENDING 後有界逾時 <=10s 推播| L_PUSH
+    GAS_LOCK -->|鎖內先佔位 SENDING + 預算檢核後外呼 Push（受 GAS 平台 ~60s HTTP 逾時約束）| L_PUSH
     OFFICER -->|Google Sheets UI 檢視明細與編輯設定／指令格| SHEET
 ```
 
@@ -61,12 +61,14 @@ flowchart TB
    - **Web App 部署模式**：設定為「執行身分：我（GAS 系統權威帳號）」及「誰可以存取：任何人（Anyone）」，使山友於手機 LINE 內無須登入 Google 帳號即可呼叫 `/exec`；所有身分鑑別與授權 100% 由 GAS 後端透過 LINE 官方驗章與內部業務規則強制把關。
    - **啟用內建 Google Sheets API v4 進階服務（Advanced Sheets Service `Sheets`）**：除標準 `SpreadsheetApp` 外，架構層強制啟用第一方 `Sheets` v4 API（無須額外外部伺服器），以支援試算表伺服器端單一交易原子 `Spreadsheets.batchUpdate`（多欄／跨分頁同步原子更新、單格 `FindReplaceRequest` 條件式原子 CAS、同批次臨時硬保護範圍 `AddProtectedRangeRequest`／`DeleteProtectedRangeRequest`）及繞過 `SpreadsheetApp` 行程內讀取快取之 `Spreadsheets.Values.get` 最新值直讀。
    - **雙安裝型觸發器（Deduplicated Installable Triggers）**：由系統權威帳號安裝並強制去重，全專案僅維持 **(a) 單一安裝型 `onEdit` 觸發器** 與 **(b) 單一每 1～5 分鐘執行之安裝型定時補償觸發器（`CMD-H1`）**。
-4. **受限私密 Google 試算表與 `ScriptProperties` 雙儲存層**：
+4. **受限私密 Google 試算表與試算表外「`ScriptProperties` 熱層 ＋ 私密 Drive 封存溢位層」雙層權威儲存**：
    - **私密試算表**：共用層級嚴格鎖定為 **「受限（Restricted）」**（停用「知道連結的任何人」檢視或匯出），僅 GAS 系統權威帳號（Owner）與明確列入共用清單之會務幹部 Google 帳號（Editor）可存取；包含四張核心分頁：`Activities`（活動設定）、`Members`（會員名冊）、`Registrations`（報名與投保明細）、`Notifications`（收款通知稽核紀錄）。
-   - **`ScriptProperties` 伺服器私密儲存區（按主鍵分鍵儲存規避單鍵配額上限）**：僅 GAS 程式碼可讀寫（幹部於試算表 UI 完全不可見亦不可改）。為避免單一巨大 JSON 觸及 GAS `ScriptProperties` **單鍵 9 KB 上限**（總容量 500 KB），架構定案採**按主鍵獨立分鍵**儲存：
-     - `BIND_REG:<member_id>`：各會員獨立一鍵儲存 Gate 2 定義之 `BINDING_REGISTRY` 項目（`status`、`active_line_sub`、`active_bound_at`、`active_bound_ms`、`bind_epoch`、`epoch_code_hash`、`consumed_code_hashes[]`），單筆僅數百 Bytes，且單會員更新互不覆蓋；
-     - `CMD_CLAIM:<table_row_key>`：各待處理指令列獨立一鍵儲存 `CMD-C1` 認領預誌（`claim_uuid`、`cmd_value`、`pre_epoch`、`state: "PRE_CAS" | "CLAIMED"`）；
-     - 系統設定與密鑰鍵：`SPREADSHEET_ID`、`LINE_LOGIN_CHANNEL_ID`、`LINE_MESSAGING_CHANNEL_ACCESS_TOKEN`、`BIND_HMAC_SECRET`、`APP_BUILD_VERSION`。
+   - **試算表外伺服器私密權威儲存架構（解決 `consumed_code_hashes[]` 永久累積與 `ScriptProperties` 單鍵 9 KB／總量 500 KB 配額上限）**：
+     1. **定長會員標頭鍵 `BIND_REG:<member_id>`（嚴格常數上界 `<= 450 Bytes < 9 KB`）**：僅儲存當代固定欄位 `{ status, active_line_sub, active_bound_at, active_bound_ms, bind_epoch, epoch_code_hash, active_shard_seq, archived_shard_count }`，**絕不將無上限之 `consumed_code_hashes[]` 內嵌於此鍵**，故單一會員無論解綁重配幾萬次皆永不觸及 9 KB 單鍵上限；
+     2. **定額分片雜湊桶 `BIND_CONSUMED:<member_id>:<shard_seq>`（單片上限 `100` 筆 Base64 SHA-256 雜湊，`~4.6 KB < 9 KB`）**：已消費綁定碼雜湊以獨立分片鍵寫入 `ScriptProperties`，滿 `100` 筆自動封存並切入 `shard_seq + 1`，保證任何單鍵恆低於 9 KB；
+     3. **總量 `350 KB` 高水位 Copy-on-Write 溢位轉存至 GAS 擁有者專屬私密 Drive 封存檔（容量 `>= 15 GB`）**：每次鎖內寫入前檢查 `ScriptProperties` 總位元組數；一旦達 **`350 KB` 高水位門檻**（恆保 `>= 150 KB` 安全裕度低於 `500 KB` 總配額），GAS 於全域鎖內讀取並校驗既有封存檔，將已封存之舊 `BIND_CONSUMED:*` 分片（若會員規模極大致標頭總量亦逼近門檻，併同最久未異動之冷門 `BIND_REG:<member_id>` 紀錄，無論 `REVOKED` 或 `ACTIVE`）合併寫入 **GAS 系統權威帳號個人雲端硬碟之全新私密 JSON 檔**（透過 `DriveApp` 強制設為 `Access.PRIVATE`／`Permission.NONE`，**不與任何會務幹部共用**），計算新檔 `SHA-256` 後原子更新 `ScriptProperties` 唯一常駐根指標鍵 `REGISTRY_ARCHIVE_META = { file_id, sha256, version }`（固定 `< 300 Bytes`），**根指標提交成功後**才刪除已轉存之 `ScriptProperties` 鍵並移除舊封存檔（若於指標切換前崩潰則舊檔與熱鍵原封不動，由 `CMD-H1` 清理未引用暫存檔；若於切換後刪鍵前崩潰則由 `CMD-H1` 冪等補刪已封存熱鍵與舊檔）；
+     4. **跨層透明查核與儲存故障 Fail-Closed 保證**：讀取任一會員 `BINDING_REGISTRY` 或核驗 `SHA256(code) ∈ consumed_code_hashes` 時，先查 `ScriptProperties` 熱層，若該會員有溢位分片或冷紀錄（依標頭或 `REGISTRY_ARCHIVE_META` 標記）則同步讀取並以 `REGISTRY_ARCHIVE_META.sha256` 驗章私密 Drive 封存檔；**凡遇 `ScriptProperties` 配額／寫入失敗、Drive 封存檔讀取異常或 `sha256` 校驗不符，系統一律 Fail-Closed 立即拒絕啟用配碼、拒絕線上綁定與拒絕授予未驗明之會員資格（回傳 `status = "error"` 並記錄告警）**，絕不遺忘任何歷史已消費舊碼；
+     5. **指令預誌與系統密鑰鍵**：`CMD_CLAIM:<table_row_key>`（單筆 `< 300 Bytes`，隨 `CAS-CLEAR` 即時刪鍵不累積）及設定密鑰鍵 `SPREADSHEET_ID`、`LINE_LOGIN_CHANNEL_ID`、`LINE_MESSAGING_CHANNEL_ACCESS_TOKEN`、`BIND_HMAC_SECRET`、`APP_BUILD_VERSION`。
 
 ---
 
@@ -101,8 +103,8 @@ flowchart TB
 | :--- | :--- | :--- | :--- |
 | **TB-1 不可信客戶端邊界** | 未登入訪客、手機 LINE LIFF 前端、一般瀏覽器、外部網路呼叫者 | **不可信（Untrusted）** | 1. 前端傳入之所有欄位（含餐飲、末五碼、投保欄位）皆視為不可信輸入，於 GAS 後端重新正規化與驗證；<br>2. 前端自傳 `userId` 一律丟棄，僅採信 GAS 向 `https://api.line.me/oauth2/v2.1/verify`（核驗 `client_id == LINE_LOGIN_CHANNEL_ID`、`iss == "https://access.line.me"`、未過期且 `sub` 非空）換回之權威 `line_sub`；<br>3. 所有 API 回應輸出前經白名單序列化器過濾，**永不輸出**真實全名、身分證字號、生日、聯絡手機、緊急聯絡人、`line_sub`、`bind_code`、`bind_sig` 或他人 `last5`。 |
 | **TB-2 受限半信任幹部介面邊界** | 列入私密試算表「受限（Restricted）」共用清單之會務幹部 Google 帳號 | **受限信任（Authorized UI Editor, Non-Owner）** | 1. 具備檢視完整未遮罩報名與投保明細權限（供對帳與辦理旅平險）；<br>2. **非試算表擁有者**：受 Google Sheets 硬性範圍保護（`ProtectedRange`, `warningOnly: false`, `editors: [GAS System Authority]`）約束，技術上**無法修改任何系統權威欄、標題列或保護規則本身**，僅能於開放之輸入欄（`configured_*`）與指令欄（`admin_action`、`member_action`）操作；<br>3. 幹部於 UI 之任何改格在經 GAS 持鎖核驗寫入權威欄前，對外一律不生效（Fail-Closed）。 |
-| **TB-3 系統最高權威執行邊界** | GAS 系統權威帳號（Web App 執行身分、雙安裝型觸發器、`ScriptProperties`、硬保護欄寫入權） | **系統權威（Trusted Core）** | 唯一持有 `ScriptProperties`（`BIND_REG:*`、`CMD_CLAIM:*`、密鑰）、唯一擁有試算表硬保護範圍寫入權、並以 `LockService.getScriptLock()` 統一序列化所有狀態轉移與跨儲存區自癒。 |
-| **TB-4 外部受信雲端依賴邊界** | LINE OAuth2 Verify API、LINE Messaging Push API、Google Sheets Storage Engine | **外部權威服務（ bounded-timeout I/O ）** | 所有 `UrlFetchApp` 外部呼叫強制設定有界逾時與 `muteHttpExceptions: true`；`id_token` 驗證失敗一律 Fail-Closed 拒絕；Push API 逾時／5xx 一律依 `INV-07` 轉入 `UNKNOWN_LOCKED` 永久禁止重送。 |
+| **TB-3 系統最高權威執行邊界** | GAS 系統權威帳號（Web App 執行身分、雙安裝型觸發器、`ScriptProperties`、擁有者專屬私密 Drive 封存檔、硬保護欄寫入權） | **系統權威（Trusted Core）** | 唯一持有 `ScriptProperties`（`BIND_REG:*`、`BIND_CONSUMED:*`、`REGISTRY_ARCHIVE_META`、`CMD_CLAIM:*`、密鑰）與私密 Drive 溢位封存檔、唯一擁有試算表硬保護範圍寫入權、並以 `LockService.getScriptLock()` 統一序列化所有狀態轉移與跨儲存區自癒。 |
+| **TB-4 外部受信雲端依賴邊界** | LINE OAuth2 Verify API、LINE Messaging Push API、Google Sheets / Drive Storage Engine | **外部權威服務（受 GAS 平台內建逾時約束）** | 誠實依循 GAS `UrlFetchApp.fetch` **無自訂 `timeout` 參數、由平台內建 HTTP 逾時（約 `60` 秒拋出例外）與腳本 `360` 秒執行上限強制約束**之特性，所有外呼強制啟用 `muteHttpExceptions: true` 並包裹 `try/catch`；`id_token` 驗章置於鎖外，失敗或平台逾時一律 Fail-Closed 拒絕；Push API 平台逾時拋出例外、行程中斷或 HTTP `5xx` 一律依 `INV-07` 收斂為 `UNKNOWN_LOCKED` 永久禁止重送。 |
 
 ### 3.2 試算表硬性範圍保護（Hard Range Protection）架構佈局
 
@@ -127,14 +129,19 @@ flowchart TB
 
 本架構將 Gate 2 定義之狀態機與自癒協定落實為具體之執行管線與儲存引擎操作規則：
 
-### 4.1 鎖外驗章與鎖內交易時序（Lock Hold-Time & Timeout Budget）
+### 4.1 GAS `UrlFetchApp` 平台逾時事實、鎖外驗章與鎖內執行預算架構
 
-1. **鎖外前置作業（不佔用全域鎖）**：
-   - `doPost` 收到請求後，JSON 解析、基本參數型別格式檢查，以及向 LINE `POST https://api.line.me/oauth2/v2.1/verify` 進行之網路驗章（有界逾時 `<= 8` 秒），**一律於呼叫 `LockService.getScriptLock().waitLock()` 之前完成**。無效憑證或格式錯誤請求直接於鎖外返回 `status = "error"`，避免外部網路延遲或惡意無效請求阻塞全域排隊鎖。
-2. **鎖內互斥區與逾時預算（Global Queue Lock Budget）**：
-   - 所有涉及試算表權威欄或 `ScriptProperties`（`BIND_REG:*`、`CMD_CLAIM:*`）之讀寫（含 `public_query`、`me_query`、`bind_member`、`register`、`report_last5`、`onEdit` 及 `CMD-H1`）均須取得 `LockService.getScriptLock().waitLock(25000)`（等待上限 `25` 秒）。
-   - **鎖持有時間上界**：一般查詢、綁定、報名與單純狀態指令鎖內僅做本地試算表／屬性讀寫，耗時 `< 1` 秒；唯一需於鎖內執行外部呼叫者為 Gate 2 第 4.4 節規定之 **LINE Messaging Push API（`NTF-T1`／`NTF-T5`）**（為防止推播在途與 `標記取消` 失序交錯，必須持鎖完成「先佔位 `SENDING` → 有界逾時 `<= 10` 秒外呼 Push → 寫回結果與 `cmd_epoch` → `CAS-CLEAR`」），`10` 秒推播逾時遠小於 `25` 秒等鎖上限與 GAS 執行時間上限（`360` 秒）。
-   - **等鎖逾時 Fail-Closed**：若極端尖峰下 `waitLock(25000)` 逾時未取得鎖，API 請求不執行任何寫入並回傳明確忙碌錯誤（`status = "error"`）；觸發器則直接退出，未認領之格內指令或設定保留於試算表由後續觸發或 `CMD-H1` 安全接手。
+考量 Google Apps Script 原生 `UrlFetchApp.fetch(url, params)` **不支援自訂請求逾時（`timeout`）參數**，單次 HTTP 外呼係受 **GAS 平台內建 Socket 逾時（約 `60` 秒，超時由平台拋出例外）** 與 **單次執行總時限（`360` 秒）** 約束，本架構以「鎖外驗章 ＋ 推播前剩餘時間門檻 ＋ 對齊平台逾時之差異化 `waitLock` ＋ `SENDING` 跨崩潰收斂」維持全部 Gate 2 不變量：
+
+1. **鎖外前置驗章（`0` 毫秒持鎖，徹底隔離外部驗章延遲）**：
+   - `doPost` 收到請求後，JSON 解析、基本參數型別格式檢查，以及向 LINE `POST https://api.line.me/oauth2/v2.1/verify` 進行之網路驗章，**一律於呼叫 `LockService.getScriptLock().waitLock()` 之前完成**並以 `try/catch` 捕捉平台逾時或網路例外。即便 LINE 驗章端點停滯至 GAS 平台內建 ~60 秒逾時，全程佔用全域鎖時間為 **`0` 毫秒**，捕捉例外後直接於鎖外 Fail-Closed 返回 `status = "error"`。
+2. **鎖內互斥區、推播前剩餘時間門檻與差異化 `waitLock` 預算**：
+   - 所有涉及試算表權威欄、`ScriptProperties` 或私密 Drive 封存檔之讀寫均須先取得 `LockService.getScriptLock()`（GAS 平台支援 `waitLock` 最大 `300,000` ms）：
+     - **安裝型觸發器（`onEdit`／`CMD-H1`）**：採用 **`waitLock(75000)`（等待上限 `75` 秒）**，嚴格大於單次 `UrlFetchApp` 平台內建 ~60 秒逾時上界，確保排在單筆停滯推播後方之觸發器可於前筆逾時收斂釋鎖後順利接手；若遇多筆連續停滯致 `75` 秒仍未取得鎖，觸發器安全退出（零寫入），未認領之格內指令完整保留供下輪 `CMD-H1` 處理。
+     - **前端 Web App API（`doPost`／`doGet`）**：採用 **`waitLock(30000)`（等待上限 `30` 秒）**；一般本地試算表讀寫僅耗時 `< 1` 秒，若恰逢後台推播罕見長停滯超過 `30` 秒，API 不寫入任何資料並 Fail-Closed 回傳明確忙碌錯誤（`status = "error"`）供前端重試。
+   - **鎖內 LINE Push 執行預算門檻與未明結果收斂（`NTF-T1`／`NTF-T5`）**：
+     - **推播認領前剩餘執行時間檢查（Execution Budget Guard）**：觸發器於鎖內準備認領（`CAS-CLAIM`）或進入收款通知第 1 階段先佔位（寫入 `SENDING`）**之前**，必先核對當次腳本已耗用時間 **`elapsed_ms < 240000`**（確保剩餘執行時間 `>= 120` 秒，遠大於單次 `UrlFetchApp` 平台 ~60 秒逾時上界）；若批次處理多列後剩餘時間不足 `120` 秒，當輪立即停止認領新推播列並釋放鎖，留待下一輪全新啟動（`elapsed_ms ≈ 0`）之 `CMD-H1` 執行，防止外呼中途撞上 `360` 秒腳本硬性終止。
+     - **平台逾時／崩潰雙重 `UNKNOWN_LOCKED` 收斂**：(a) 若 `UrlFetchApp.fetch` 於平台內建 ~60 秒逾時拋出例外、斷線或回傳 HTTP `5xx`，同鎖 `try/catch` 立即執行 `NTF-T4`（寫回前重讀確認不覆寫 `取消`，同批次原子提交 `UNKNOWN_LOCKED`、`Notifications` 告警列與 `cmd_epoch = pre_epoch + 1` 後 `CAS-CLEAR` 釋鎖）；(b) 萬一執行環境於第 1 階段落盤 `(pay_status = 已繳, notify_state = SENDING, cmd_epoch == pre_epoch)` 後異常終止，`LockService` 隨行程結束自動釋鎖，下一進鎖執行緒或 `CMD-H1` 步驟 0 見 `CLAIMED` 且 `cmd_epoch == pre_epoch`、`notify_state == SENDING`，即刻無條件以 `NTF-T4` 收斂為 `UNKNOWN_LOCKED`（`0` 次重送，100% 維持 Gate 2 `INV-07` 與 `G02-004`）。
 
 ### 4.2 `SpreadsheetApp` 與 Sheets API v4 快取一致性規則（Cache-Coherency Rule）
 
@@ -149,7 +156,7 @@ flowchart TB
 | **活動／名冊單格快照原子提交**（`effective_snapshot_json`、`effective_member_snapshot_json`、`ACT-H1`、`MEM-H1`） | 核驗通過後，先以單格寫入將完整欄位 JSON、`snapshot_version` 與 `sha256` 提交至權威快照格，再投影至鏡像顯示欄；所有 API 僅解析單格 JSON 快照。 | 單格字串寫入於儲存層不可分割，100% 排除 10 欄活動配置或 6 欄名冊個資出現新舊混合半成品；投影中斷由 `ACT-H1`／`MEM-H1` 自動重投影補齊。 |
 | **指令格無盲目清格與預誌中斷鎖保護**（`CMD-C1`：`CAS-CLAIM` + `CAS_LOCK` + `CAS-CLEAR`） | 1. 寫入 `ScriptProperties` `CMD_CLAIM:<row_key> (PRE_CAS)`；<br>2. 單一原子 `Spreadsheets.batchUpdate` 同時執行單格 `FindReplaceRequest(cmd -> "⏳處理中#" + uuid)` 與單格臨時硬保護 `AddProtectedRangeRequest("CAS_LOCK:" + uuid")`；<br>3. 先持久化 `state = "CLAIMED"`（或 `occurrencesChanged == 0` 時先刪 `PRE_CAS`）**完成後**才呼叫 `DeleteProtectedRangeRequest` 解鎖；<br>4. 完成標記 `cmd_epoch = pre_epoch + 1` 與最終權威變更同批次 `batchUpdate` 提交後，再以 `FindReplaceRequest("⏳處理中#" + uuid -> "")` 清除權杖。 | `CAS_LOCK` 封死 `PRE_CAS` 崩潰期間幹部覆寫抹除證據之可能；解鎖後幹部併發改選任何指令（含重選同指令、且新 `onEdit` 漏發）均因不匹配唯一 UUID 權杖而保留於格內，由同鎖迴圈或 `CMD-H1` 接續執行。 |
 | **名冊配碼條件式原子清碼**（`CODE-CAS-CLEAR`） | 清除已消費或格式不符之 `configured_bind_code` 時，僅針對讀得之特定非法／已消費原始字串 `raw_val` 執行單格 `FindReplaceRequest(find = raw_val, replacement = "", matchEntireCell: true)`。 | 合法未消費新碼與非法／已消費舊碼集合完全互斥，幹部併發填入之合法新碼必得 `occurrencesChanged == 0` 原封不動保留，絕不被誤清。 |
-| **收款通知先佔位與結果未明永久鎖定**（`NTF-T1` ～ `NTF-T5`、`INV-07`） | 第 1 階段同批次原子寫入 `(pay_status = 已繳, notify_state = SENDING, notify_retry_key)`（保持 `cmd_epoch == pre_epoch`）；同鎖有界逾時 `<= 10s` 外呼 LINE Push（帶 `X-Line-Retry-Key`）；第 3 階段同批次跨分頁原子寫入最終 `notify_state`、`Notifications` 紀錄列與 `cmd_epoch = pre_epoch + 1`。 | 推播中崩潰時因 `cmd_epoch == pre_epoch` 且 `notify_state == SENDING`，下次進鎖或 `CMD-H1` 必收斂為 `UNKNOWN_LOCKED`（`0` 次重送），嚴格保證每筆報名至多 1 則推播。 |
+| **收款通知先佔位與結果未明永久鎖定**（`NTF-T1` ～ `NTF-T5`、`INV-07`） | 推播前先確認腳本剩餘執行預算 `>= 120s`；第 1 階段同批次原子寫入 `(pay_status = 已繳, notify_state = SENDING, notify_retry_key)`（保持 `cmd_epoch == pre_epoch`）；同鎖外呼 LINE Push（帶 `X-Line-Retry-Key`，受 GAS 平台內建 ~60s HTTP 逾時與 `try/catch` 包裹）；第 3 階段同批次跨分頁原子寫入最終 `notify_state`、`Notifications` 紀錄列與 `cmd_epoch = pre_epoch + 1`。 | 平台 ~60s HTTP 逾時或 `5xx` 由同鎖 `catch` 即時轉入 `UNKNOWN_LOCKED`；若行程異常崩潰，因 `cmd_epoch == pre_epoch` 且 `notify_state == SENDING`，下次進鎖或 `CMD-H1` 必收斂為 `UNKNOWN_LOCKED`（`0` 次重送），嚴格保證每筆報名至多 1 則推播。 |
 | **觸發器漏發與中斷定時補償**（`CMD-H1`） | 每 1～5 分鐘由安裝型時間觸發器持全域鎖執行：(a) 復原殘留 `CMD_CLAIM:*` 與清理孤兒 `CAS_LOCK:*`；(b) 執行 `ACT-H1` 與 `MEM-H1`（含未綁定列合法預置碼自動對齊至 `effective_bind_code`）；(c) 掃描認領所有非空未認領之 `admin_action`／`member_action` 及未審計之 `configured_*` 變更。 | 即使 Google 試算表偶發漏發 `onEdit` 或前次觸發器等鎖逾時／崩潰，所有幹部設定與指令仍在有界時間內確定性收斂。 |
 
 ---
@@ -161,7 +168,7 @@ flowchart TB
 | **前端與入口** | 單頁靜態 HTML/CSS/JS（公開 HTTPS 靜態託管）＋ LINE LIFF SDK v2（支援手機 LINE 內開啟與外部瀏覽器唯讀／LINE 登入） | 多頁面複雜前端框架後端渲染（SSR）、獨立幹部管理網頁後台、山友前端自助取消按鈕 | `REQ-01`、`OUT-03`、`OUT-04` |
 | **LINE 整合** | 同 Provider 下之 LINE Login（LIFF `id_token` + 後端 `/oauth2/v2.1/verify` 驗章）＋ LINE Messaging API 單向主動 Push 收款確認通知（帶 `X-Line-Retry-Key`） | **LINE Inbound Webhook 接收端與外部驗簽反向代理伺服器**、LINE 群組聊天室機器人、行前排程廣播、LINE Pay 金流 | `REQ-02`、`REQ-07`、`OUT-01`、`OUT-04` |
 | **後端運算與併發** | 單一 GAS 專案（Web App `doPost`/`doGet` ＋ 單一安裝型 `onEdit` ＋ 單一定時補償觸發器 `CMD-H1` ＋ `LockService.getScriptLock()` ＋ `Sheets` v4 進階服務） | 自建常駐雲端伺服器（AWS/GCP VM、Cloud Run、外部關聯式資料庫）、跨多場次同時 `Open` 並發路由、正取取消自動遞補背景引擎 | `REQ-03`、`REQ-06`、`OUT-02`、`OUT-03` |
-| **資料儲存與金流** | 受限（Restricted）私密 Google 試算表（4 張分頁、GAS 擁有者硬保護權威欄、純文字前導零格式）＋ GAS `ScriptProperties` 分鍵權威註冊表與密鑰儲存 | 線上刷卡／虛擬帳號／銀行 API 自動銷帳、同一 LINE 帳號同場次攜伴多筆有效報名子表結構 | `REQ-04`、`REQ-05`、`REQ-06`、`OUT-01`、`OUT-05` |
+| **資料儲存與金流** | 受限（Restricted）私密 Google 試算表（4 張分頁、GAS 擁有者硬保護權威欄、純文字前導零格式）＋ GAS `ScriptProperties`（定長標頭與分片熱層）＋ GAS 擁有者專屬私密 Drive JSON 溢位封存檔（Copy-on-Write + SHA-256 驗章） | 線上刷卡／虛擬帳號／銀行 API 自動銷帳、同一 LINE 帳號同場次攜伴多筆有效報名子表結構 | `REQ-04`、`REQ-05`、`REQ-06`、`OUT-01`、`OUT-05` |
 
 ---
 
