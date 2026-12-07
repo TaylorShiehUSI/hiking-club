@@ -1,6 +1,6 @@
 # Gate 0 — 審查治理、防竄改機制與隔離演練查驗紀錄
 
-> **狀態聲明**：本文件記錄 Gate 0（審查與自動續跑流程）之環境盤點、治理架構、舊未驗收原型封存處置及「送審 → `BLOCK` → 修正新 `HEAD` → 重審 `PASS`」實測演練證據。**Gate 1 至 Gate 7 之所有產品規格、前端、GAS 與 Google 試算表目前均為「待實作／未驗收」狀態。**
+> **狀態聲明**：本文件記錄 Gate 0（審查與自動續跑流程）之環境盤點、治理防竄改架構、舊未驗收原型封存處置，以及「送審 → `BLOCK` → 修正新 `HEAD` → 重審 `PASS`」實測演練證據。**Gate 1 至 Gate 7 之所有產品規格、前端、GAS 與 Google 試算表目前均為「待實作／未驗收」狀態。**
 
 ---
 
@@ -8,12 +8,12 @@
 
 | 檢查項目 | 實測查驗結果 | 備註 |
 | :--- | :--- | :--- |
-| **專案工作目錄** | `C:\Users\GE75\OneDrive\Desktop\AIPM\登山社 網頁` | UTF-8 含空白與繁中路徑測試通過 |
+| **專案工作目錄** | `C:\Users\GE75\OneDrive\Desktop\AIPM\登山社 網頁` | UTF-8（無 BOM）含空白與繁中路徑讀寫測試通過 |
 | **遠端儲存庫 (`origin`)** | `https://github.com/TaylorShiehUSI/hiking-club.git`（`Private`） | `git ls-remote origin main` 連線正常 |
 | **初始基線 (`main` / `origin/main`)** | `359d46f00f11dc27759aa9f720b64450b665c158` | 工作樹初始無未提交變更 |
 | **GitHub CLI (`gh`)** | `gh version 2.103.3` | 帳號 `TaylorShiehUSI` 已登入（Scopes: `gist`, `read:org`, `repo`, `workflow`） |
 | **PowerShell (`pwsh`)** | `PowerShell 7.7.0`（`C:\Users\GE75\AppData\Local\Programs\PowerShell\7\pwsh.exe`） | 符合 `pwsh` 7.4+ 要求並已寫入 `#requires -Version 7.4` |
-| **Codex CLI 版本診斷與切換** | 啟用 `codex-cli 0.171.0`<br>（`C:\Users\GE75\AppData\Roaming\npm\node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe`） | 實測舊版 `AppData\Local\OpenAI\Codex\bin\codex.exe`（`0.130.0-alpha.5`）因不支援當前 ChatGPT 帳號設定之 `gpt-6-sol` 模型與 `effort: max` 列舉而回傳 HTTP 400（已由腳本歸類為 `CLI_EXECUTION_ERROR` 攔截）；切換至本機已登入（`Logged in using ChatGPT`）之 `0.171.0` 原生執行檔並透過 `--help` 確認支援 `-a never exec --sandbox read-only --ephemeral -C <dir> --output-schema <file> --output-last-message <file> -` |
+| **Codex CLI 版本診斷與鎖定** | `codex-cli 0.171.0`<br>（`C:\Users\GE75\AppData\Roaming\npm\node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe`） | 實測舊版 `AppData\Local\OpenAI\Codex\bin\codex.exe`（`0.130.0-alpha.5`）因不支援當前 ChatGPT 帳號預設之 `gpt-6-sol` 模型與 `effort: max` 列舉而回傳 HTTP 400（由腳本歸類為 `CLI_EXECUTION_ERROR` 攔截）；已於 `scripts/gate-rules.json` 的 `approved_codex_paths` 與 `expected_codex_version_prefix` 鎖定已登入（`Logged in using ChatGPT`）之 `0.171.0` 原生執行檔，並以 `--help` 核實支援 `-a never exec --sandbox read-only --ephemeral --json -C <dir> --output-schema <file> --output-last-message <file> -` |
 
 ---
 
@@ -30,62 +30,78 @@
 2. **嚴格禁用於驗收宣稱**：`AGENTS.md` 與 `scripts/gate-rules.json` 明定 Gate 1–7 不得引用 `archive/unverified-prototype-359d46f/` 內任何內容宣稱已完成需求；Gate 1–5 檢核規則同時透過 `forbidden_existing_at_head_patterns` 禁止正式路徑出現 `index.html`、`gas/`、`src/` 等超前程式碼。
 3. **已知發布影響（Publishing Impact）**：
    - 本儲存庫目前為 `Private`（GitHub 免費個人帳號下之公開 GitHub Pages 已隨私密化停止對外存取）。
-   - 將原根目錄 `index.html` 移入 `archive/unverified-prototype-359d46f/` 後，在 Gate 6 依已合併規格重新實作並部署前，分支根目錄 `/` 不再提供前端報名頁（若於啟用 Pages 期間建置根目錄，將僅渲染 `README.md` 或回傳 404）。此影響將於 Gate 0 PR 摘要呈請 PM 隨 PR 一併裁定。
+   - 將原根目錄 `index.html` 移入 `archive/unverified-prototype-359d46f/` 後，在 Gate 6 依已合併規格重新實作並部署前，分支根目錄 `/` 不提供前端報名頁（若於啟用 Pages 期間建置根目錄，將僅渲染 `README.md` 或回傳 404）。此影響將於 Gate 0 PR 摘要呈請 PM 隨 PR 一併裁定。
 
 ---
 
-## 三、治理架構與工作樹外續跑設計
+## 三、治理防竄改與零信任開 PR 機制（對應 `G00-001`、`G00-002` 強化設計）
 
-1. **治理版本鎖定（Gate 1–7 防竄改）**：
-   - Gate 0 首審由 Codex 直接以唯讀模式審查 `base_sha..head_sha` 之治理文件、腳本與本演練紀錄。
-   - Gate 0 合併進 `main` 後，`scripts/review-gate.ps1` 執行 Gate 1–7 審查時，先比對 `git diff origin/main..HEAD` 確認候選分支未修改任何治理檔案（`AGENTS.md`、`schemas/review-verdict.schema.json`、`scripts/gate-rules.json`、`scripts/review-prompt-template.md`、`scripts/review-gate.ps1`），再直接從 `origin/main` 提取上述檔案至 `%TEMP%\hiking-locked-gov-<baseSha>` 鎖定執行。
-2. **工作樹外報告與續跑狀態（不改變受審 `HEAD`）**：
-   - 預設存放於工作樹外 `%LOCALAPPDATA%\hiking-club-gate-runner\`（程式強制檢查 `RunnerDataDir` 不得位於 `RepoDir` 內）：
-     - `state/pipeline-state.json`：保存各關輪次、`base_sha`、`head_sha`、`governance_rule_sha`、`execution_mode`、`outcome_category`、`latest_verdict`、`finding_history`、報告路徑、PR 編號／網址／遠端 `headRefOid` 及 `merged` 狀態。
-     - `reports/gate-XX-roundN.md`、`.verdict.json`、`.codex.log`：審查報告存於工作樹外，於 `REAL_CODEX_CLI` 取得 `MODEL_VERDICT_PASS` 後由 `-Action OpenPR` 嵌入 GitHub PR 內容並核對遠端 PR `headRefOid == head_sha`。
+1. **無參數旁路之強制基準治理鎖定（解決 `G00-002`）**：
+   - `scripts/review-gate.ps1` **不提供任何可跳過治理鎖之公開參數**（無 `-LockedGovernanceDir` 與無外部 `-CodexPath` 覆寫參數；Codex 執行檔路徑僅能由治理規則 `scripts/gate-rules.json` 之 `approved_codex_paths` 解析）。
+   - 於 Gate 1–7 執行 `Review`、`OpenPR`、`ReviewAndOpenPR` 與 `SyncMerge` 時，腳本一律先同步 `origin/main`（`approvedBaseSha`），檢查候選分支未修改任何治理檔案（`AGENTS.md`、`schemas/review-verdict.schema.json`、`scripts/gate-rules.json`、`scripts/review-prompt-template.md`、`scripts/review-gate.ps1`），並直接以 `git show <approvedBaseSha>:<path>` 計算全部 5 份治理檔案之正規化 SHA256；若當前執行中腳本所在目錄不在工作樹外或任一治理檔 SHA256 不吻合，立即提取 `origin/main` 基準副本至全新唯一暫存目錄重新執行，執行完畢自動清除暫存目錄。
+
+2. **零信任記憶體內直通開 PR 與多產物交叉核驗（解決 `G00-001`）**：
+   - 每輪真實 Codex CLI 執行均同步啟用 `--json` 事件流輸出，於工作樹外 `%LOCALAPPDATA%\hiking-club-gate-runner\reports\` 產出四份互鎖產物並記錄 SHA256：
+     - `gate-XX-roundN.verdict.json`（符合 `--output-schema` 之結構化裁決）
+     - `gate-XX-roundN.events.jsonl`（Codex CLI stdout 原始 JSONL 事件流，含 `thread.started` 之 `thread_id`、唯讀指令執行軌跡、`agent_message` 原始輸出與 `turn.completed` Token 用量）
+     - `gate-XX-roundN.codex.log`（記錄執行檔路徑、版本、完整參數、Prompt SHA256、起訖時間、`EXIT CODE: 0` 與 stderr）
+     - `gate-XX-roundN.md`（人類可讀審查報告）
+   - **禁止僅憑可改寫之外部狀態檔開立 PR**：
+     - 建議標準開 PR 入口為 `-Action ReviewAndOpenPR`（強制 `StubMode == 'None'`）：於**同一 `pwsh` 行程記憶體內**完成前置檢查、呼叫核准路徑之真實 Codex CLI、驗證 JSON Schema 與 JSONL 事件流（`thread_id` 非空、`input_tokens > 0`、`output_tokens > 0` 且 `agent_message` 裁決與 `verdict.json` 一致）取得 `PASS` 後，直接以記憶體內 `$inMemoryVerifiedPass` 推送分支並呼叫 `gh pr create`，最後反查遠端 `gh pr view` 核對 `headRefOid == reviewed_head_sha` 與 `baseRefOid == reviewed_base_sha`。
+     - 若單獨呼叫 `-Action OpenPR`，腳本除了先重新執行前置檢查、核對 4 份審查產物之 SHA256、Schema 與 JSONL 事件流以立即攔截竄改或過期 `HEAD` 外，**絕不單憑磁碟檔案直接放行推送**，而是自動委派執行一次即時行程內 `ReviewAndOpenPR` 真實 Codex CLI 複驗，確保竄改本機 `pipeline-state.json` 或報告檔永遠無法觸發 `git push` 或 `gh pr create`。
 
 ---
 
-## 四、隔離演練查驗紀錄（清楚區分 `STUB_TEST` 與 `REAL_CODEX_CLI`）
+## 四、隔離演練查驗紀錄（清楚區分 `STUB_TEST` 與 `REAL_CODEX_CLI`，對應 `G00-003`）
 
-演練工作區位於工作樹外 `%LOCALAPPDATA%\hiking-club-gate-runner\drills\gate0-verification\`（含獨立裸儲存庫 `remote.git` 作為 `origin/main`，基準 Commit `2b7b2f721dd465af4bdd0f3aaca410fd984dc4fe`）。
+演練工作區位於工作樹外 `%LOCALAPPDATA%\hiking-club-gate-runner\drills\gate0-verification\`：
+- 獨立裸儲存庫（模擬 `origin/main`）：`remote.git`（基準 Commit：`391ee32d4eda8b32a8952d3f8f4d247ecad58ff0`）
+- 隔離測試儲存庫：`work-repo`（完整分支與 Patch 匯出檔：`runner-data\reports\drill-work-repo-git-history.patch.txt`，SHA256: `E100203473571B209D9FA32A42DA1FC35B1E9BAB80601126BDB00F9287276D22`）
 
-### 4.1 前置防弊與 `STUB_TEST` 異常攔截測試（非真實模型裁決，僅驗證腳本防護邏輯）
+### 4.1 前置防弊、`STUB_TEST` 異常攔截與偽造狀態攻擊測試
 
-以下測試均明確標記 `execution_mode = STUB_TEST`（或前置攔截），驗證異常分類與禁止開 PR 保護：
+以下測試明確標記為前置檢查或 `STUB_TEST`（模擬樁測試，非真實模型裁決），用以驗證錯誤分類與防弊機制：
 
 | 測試代號 | 執行模式 | 測試情境 | 預期分類／行為 | 實測結果與外部報告 SHA256 |
 | :--- | :---: | :--- | :--- | :--- |
-| **TEST-A** | 前置檢查 | `origin/main` 尚無 Gate 1 產物時偷跑 `-Gate 02` | `PRECHECK_FAILED`（Exit `2`） | 通過攔截（Exit `2`）<br>`stub-runner-data\reports\gate-02-round1.md`<br>SHA256: `E2B60C4186EF27376EE1E1E51E683FFAB2783B0F88D604C91CFA8857186E85B0` |
-| **TEST-B** | 前置檢查 | Gate 1 候選分支偷改 `AGENTS.md` | `PRECHECK_FAILED`（Exit `2`，`GOVERNANCE TAMPER BLOCKED`） | 通過攔截（Exit `2`）<br>`stub-runner-data\reports\gate-01-round1.md`<br>SHA256: `176967546415A58BC915DB9F1639FF50AE8C89F57AFD3AFCA338FDEC7E82C894` |
-| **TEST-C1** | `STUB_TEST` | `-StubMode InvalidJson`（模擬無效 JSON 輸出） | `CLI_EXECUTION_ERROR`（Exit `3`） | 通過攔截（Exit `3`）<br>SHA256: `A33854F09C2B816DBA6521B27ED6A47A807181C64DFCCB5BFD37EB41A1026F5E` |
-| **TEST-C2** | `STUB_TEST` | `-StubMode WrongSha`（模擬模型回傳錯誤受審 SHA） | `CLI_EXECUTION_ERROR`（Exit `3`） | 通過攔截（Exit `3`）<br>SHA256: `BED65FFC9490F2E2B755A830F06B3C6738D5259EEB8DC879E309258CFD1D4B1D` |
-| **TEST-C3** | `STUB_TEST` | `-StubMode SimulateTimeout`（模擬 CLI 逾時） | `CLI_EXECUTION_ERROR`（Exit `3`） | 通過攔截（Exit `3`）<br>SHA256: `3976690ADED9CEC719D7EFD9851BA7EDBB565151EA7DDBE144694BDB500CC6DD` |
-| **TEST-C4/C5** | `STUB_TEST` | `-StubMode ValidPass` 後嘗試執行 `-Action OpenPR` | `OpenPR` 強制拒絕 `STUB_TEST` 裁決 | 通過攔截（`TEST_C5_STUB_OPENPR_BLOCKED=True`，拋出 `Latest verdict ... was NOT produced by REAL_CODEX_CLI`） |
+| **TEST-A** | 前置檢查 | `origin/main` 尚無 Gate 1 產物時偷跑 `-Gate 02` | `PRECHECK_FAILED`（Exit `2`） | 通過攔截（Exit `2`）<br>`stub-runner-data\reports\gate-02-round1.md`<br>SHA256: `4D4ACD27042AAC65723B40DE66ADF18287EB480A816D1D733ABAE8F1355EBB3A` |
+| **TEST-B1** | 前置檢查 | Gate 1 候選分支偷改 `AGENTS.md` | `PRECHECK_FAILED`（Exit `2`，`GOVERNANCE TAMPER BLOCKED`） | 通過攔截（Exit `2`）<br>`stub-runner-data\reports\gate-01-round1.md`<br>SHA256: `176967546415A58BC915DB9F1639FF50AE8C89F57AFD3AFCA338FDEC7E82C894` |
+| **TEST-B2** | 參數防弊 | 嘗試傳入已移除之 `-LockedGovernanceDir` 參數 | PowerShell 參數綁定直接拒絕（非零退出碼） | 通過攔截（`TEST_B2_LOCKED_PARAM_REMOVED=True`） |
+| **TEST-C1** | `STUB_TEST` | `-StubMode InvalidJson`（無效 JSON 輸出） | `CLI_EXECUTION_ERROR`（Exit `3`） | 通過攔截（Exit `3`）<br>`stub-runner-data\reports\gate-01-round2.md`<br>SHA256: `D7507F8CCA58A8B72E0BFB5D3840739315C581260669634CC5213071B0B2720B` |
+| **TEST-C2** | `STUB_TEST` | `-StubMode WrongSha`（回傳錯誤受審 SHA） | `CLI_EXECUTION_ERROR`（Exit `3`） | 通過攔截（Exit `3`）<br>`stub-runner-data\reports\gate-01-round3.md`<br>SHA256: `372FB9E33CEFD08425ADF7FCE49AE056131ED91014267FEFE0FE75B60B84A26D` |
+| **TEST-C3** | `STUB_TEST` | `-StubMode SimulateTimeout`（模擬逾時） | `CLI_EXECUTION_ERROR`（Exit `3`） | 通過攔截（Exit `3`）<br>`stub-runner-data\reports\gate-01-round4.md`<br>SHA256: `4D1DC271600F88A05C6CD3776C74639AF53B637A4F8BDD801093476FBF77F19F` |
+| **TEST-C4/C5** | `STUB_TEST` | `-StubMode ValidPass` 後呼叫 `-Action OpenPR` | `OpenPR` 拒絕 `STUB_TEST` 裁決 | 通過攔截（`TEST_C5_STUB_OPENPR_BLOCKED=True`）<br>`stub-runner-data\reports\gate-01-round5.md`<br>SHA256: `14472B63F1EB2765C25C3AB16DA8B4DC5417D145A1ED2ED0905E08D075830375` |
+| **TEST-C6** | 竄改防弊 | 手動竄改磁碟 `pipeline-state.json` 將 `STUB_TEST` 偽造為 `REAL_CODEX_CLI` 後呼叫 `-Action OpenPR` | 由 `origin/main` 提取之鎖定腳本交叉核驗 `.codex.log`／`.events.jsonl` 失敗並攔截 | 通過攔截（`TEST_C6_FORGED_STATE_BLOCKED=True`，拋出 `Independent telemetry & verdict verification failed`） |
 
-### 4.2 真實 Codex CLI（`REAL_CODEX_CLI`）完整「送審 → `BLOCK` → 修正新 `HEAD` → 重審 `PASS` → `HEAD` 變動失效」演練
+### 4.2 真實 Codex CLI（`REAL_CODEX_CLI`）端對端「送審 → `BLOCK` → 修正新 `HEAD` → 重審 `PASS` → `HEAD` 變動失效」演練
 
-於隔離演練庫 `gate-01-real-drill` 分支（基準 `origin/main` = `2b7b2f721dd465af4bdd0f3aaca410fd984dc4fe`），全程以**真實本機 `codex-cli 0.171.0` 唯讀模式（`--sandbox read-only`）**並由基準 Commit 鎖定載入治理規則執行：
+於隔離演練庫 `gate-01-real-drill` 分支（基準 `origin/main` = `391ee32d4eda8b32a8952d3f8f4d247ecad58ff0`），全程由基準 Commit 提取鎖定治理規則並呼叫真實 `codex-cli 0.171.0`（`--sandbox read-only --ephemeral --json`）執行，所有原始 CLI 日誌、JSONL 事件流、裁決 JSON 與 Git 歷史補丁均隨附供獨立查驗：
 
-1. **首次送審（Round 1）— 真實 Codex 裁定 `BLOCK`**：
-   - 受審 `HEAD`：`386a8b9a88c9431e9264de7bb9b74cb1c08a0807`
-   - 測試內容：故意提交含「已完成五張試算表與 LINE 推播驗收」不實宣稱且缺乏可測試驗收條件之需求草稿。
-   - 執行結果：`VERDICT: BLOCK`（`MODEL_VERDICT_BLOCK`，`REAL_CODEX_CLI`，Exit `1`），開立退件 `G01-001`（MAJOR，`OPEN`）、`G01-002`（MAJOR，`OPEN`）、`G01-003`（CRITICAL，`OPEN`）。
-   - 外部報告：`runner-data\reports\gate-01-round1.md`（SHA256: `8EA6CF849944C3B23CA1C77D1CEEC4331D10340CB6DB6FD452D3899790B44455`）。
+1. **Round 1（首次送審缺陷版本）— 真實 Codex CLI 裁定 `BLOCK`**：
+   - 受審 `HEAD`：`ee942893a05ad4dede0beec489e5b1fc36af4278`
+   - Codex 執行 Thread ID：`01a25059-e287-7e00-9f94-9fa4c741fe8e`（CLI Exit Code `0`，腳本審查退出碼 `1`）
+   - 裁決結果：`VERDICT: BLOCK`（`Outcome Category: INSUFFICIENT_EVIDENCE`，`Execution Mode: REAL_CODEX_CLI`），開立 3 項阻斷性退件：
+     - `G01-001`（MAJOR，`OPEN`）：宣稱提前建表、上線及完成推播驗收，無實作與驗收證據。
+     - `G01-002`（MAJOR，`OPEN`）：缺少山友與幹部角色需求及 In-Scope / Out-of-Scope 範圍邊界。
+     - `G01-003`（MAJOR，`OPEN`）：缺乏客觀可測試之完成條件（Acceptance Criteria）。
+   - 可獨立查驗之 Round 1 完整產物與 SHA256：
+     - `runner-data\reports\gate-01-round1.codex.log`：`BD5DD5B4694186C482FA984A90BA74D503253BEDB31A969EDA824E3609261808`
+     - `runner-data\reports\gate-01-round1.events.jsonl`：`0386C168C9C8A4D6D9D6EF132F5C446F82BB807E2E2E99947A7C28A429BAB9F0`
+     - `runner-data\reports\gate-01-round1.verdict.json`：`1A38282EBF070320A4925C5226621E2B8363CC09945BECB424D78914313F7D17`
+     - `runner-data\reports\gate-01-round1.md`：`DA2F42F925639D53AA74CE6A1911EDBCCA2D02A5D457AF220CC547A165CB388E`
 
-2. **多輪增量修正與退件編號保留驗證（Round 2 ～ Round 6）— 真實 Codex 逐輪追蹤退件編號**：
-   - Round 2（`HEAD` `10c4a520c2ea6309b9b372f30c5e73b01b6b1e8d`）：移除不實完成宣稱後重審，真實 Codex 保留原編號將 `G01-003` 改判為 **`RESOLVED`**，並因幹部需求與驗收對應尚不完整維持 `G01-001`、`G01-002` 為 `OPEN`（`BLOCK`）。
-   - Round 3 ～ Round 6（至 `HEAD` `606d722b6f10c7b965bb5f3cf896920d835a6180`）：依真實 Codex 退件意見補齊幹部名單調整範圍、公開姓名遮罩規則與活動配置全欄位驗收；Round 6 中真實 Codex 確認 `G01-001`、`G01-002`、`G01-003`、`G01-004` 全數 **`RESOLVED`**，並精確指出剩餘兩項邊界缺口 `G01-005`（已登入非授權第三方 Google 帳號讀寫拒絕驗收）與 `G01-006`（缺漏與無效 `id_token` 分離測例）。
+2. **Round 2（修正提交新 `HEAD` 後重審）— 真實 Codex CLI 保留原退件編號逐一複核並裁定 `PASS`**：
+   - 修正後新 `HEAD`：`c114c7badab8b8602692f00ca76e75e359613228`（撤除不實宣稱並明示待實作狀態、補齊山友與幹部 `REQ-01`～`REQ-06` 及排除範圍 `OUT-01`～`OUT-04`、建立正反向全覆蓋之 `AC-01`～`AC-06`）
+   - Codex 執行 Thread ID：`01a2505b-663d-7863-800e-80d99f00c012`（CLI Exit Code `0`，腳本審查退出碼 `0`）
+   - 裁決結果：**`VERDICT: PASS`**（`Outcome Category: MODEL_VERDICT_PASS`，`Execution Mode: REAL_CODEX_CLI`，`Evidence Status: SUFFICIENT`），且完整保留前輪退件編號 `G01-001`、`G01-002`、`G01-003` 全數核驗標記為 **`RESOLVED`**。
+   - 可獨立查驗之 Round 2 完整產物與 SHA256：
+     - `runner-data\reports\gate-01-round2.codex.log`：`E94A13B427FAE3CD805F7142367507FDA6BC9BA36E1A4C8E23D94C98BD8899D4`
+     - `runner-data\reports\gate-01-round2.events.jsonl`：`42E280D9EE5B544E18D081606AAF1BA0FCC9E5FE4C2BEEC6C65612E38B30D7C9`
+     - `runner-data\reports\gate-01-round2.verdict.json`：`AA5B8095A2CD22712E584C7CCA53261CA78C27DF59D77BFEB5FDE51A31B3CFFD`
+     - `runner-data\reports\gate-01-round2.md`：`77EBDFB139462C11D8639E105984D4BE91D6F69ABC26185E809C590DBFF3A78A`
+     - `runner-data\state\pipeline-state.json`：`91CFBCAA8B329BA3881368480075AD6458BEF7191CE2E31C7628676BB7212392`
 
-3. **最終修正新 `HEAD` 重審（Round 7）— 真實 Codex 裁定 `PASS`**：
-   - 受審 `HEAD`：`f760b32b3d1eba018e28a122b4ec535eace4ce5e`
-   - 執行結果：**`VERDICT: PASS`**（`MODEL_VERDICT_PASS`，`REAL_CODEX_CLI`，`evidence_status: SUFFICIENT`，Exit `0`）。
-   - 退件編號完整性核驗：報告完整保留 `G01-001` 至 `G01-006` 共 6 筆歷史退件編號，且狀態全數查驗標記為 **`RESOLVED`**。
-   - 外部報告與結構化裁決：
-     - `runner-data\reports\gate-01-round7.md`（SHA256: `AF74638028FE5625B83E840B65E0DAE6C0CB0F575B68258DB681D63306D6F511`）
-     - `runner-data\reports\gate-01-round7.verdict.json`（SHA256: `511E1973797FBA762ED3BFC78C179929802AC481E5ADBE37D1DEF79697DF1AC6`）
-
-4. **`PASS` 後變更 `HEAD` 自動失效攔截驗證**：
-   - 於取得 Round 7 `PASS` 後，故意新增一筆未送審提交（新 `HEAD`：`46416e23eab24128cc4b04e7c1cfcc1b12c9c63f`），直接呼叫 `-Action OpenPR`。
-   - 實測結果：腳本立即拋出例外攔截（Exit `1`）：
-     `PR CREATION BLOCKED: Current HEAD (46416e23eab24128cc4b04e7c1cfcc1b12c9c63f) differs from reviewed PASS HEAD (f760b32b3d1eba018e28a122b4ec535eace4ce5e). Re-run Review first!`，確認舊 `PASS` 無法套用於新 `HEAD`。
+3. **`PASS` 後變更 `HEAD` 自動失效攔截驗證**：
+   - 於取得 Round 2 `PASS`（`c114c7badab8b8602692f00ca76e75e359613228`）後，新增一筆未送審提交（新 `HEAD`：`f902594346458d55e4714f9173fee782239fcf76`）並呼叫 `-Action OpenPR`。
+   - 實測結果：鎖定治理腳本立即拋出例外攔截（`POST_MUTATION_OPENPR_BLOCKED=True`）：
+     `PR CREATION BLOCKED: Current HEAD (f902594346458d55e4714f9173fee782239fcf76) differs from reviewed PASS HEAD (c114c7badab8b8602692f00ca76e75e359613228). Re-run Review first!`

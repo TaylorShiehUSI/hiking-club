@@ -1,5 +1,8 @@
 {
   "expected_codex_version_prefix": "codex-cli 0.171.",
+  "approved_codex_paths": [
+    "C:\\Users\\GE75\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\node_modules\\@openai\\codex-win32-x64\\vendor\\x86_64-pc-windows-msvc\\bin\\codex.exe"
+  ],
   "governance_files": [
     "AGENTS.md",
     "schemas/review-verdict.schema.json",

@@ -41,12 +41,12 @@
 
 1. **治理版本鎖定（Governance Immutability）**
    - Gate 0 首審由 Codex 直接以唯讀 CLI 審查 `base_sha..head_sha` 的治理文件、腳本、Schema 與演練證據。
-   - **Gate 0 合併進 `main` 後（Gate 1–7）**：`scripts/review-gate.ps1` 強制從已核准之 `base_sha`（即 `origin/main`）提取 `AGENTS.md`、`scripts/review-gate.ps1`、`scripts/gate-rules.json`、`scripts/review-prompt-template.md` 與 `schemas/review-verdict.schema.json` 執行審查，並拒絕任何修改治理檔案之候選分支，杜絕候選分支自行放寬裁決條件。
+   - **Gate 0 合併進 `main` 後（Gate 1–7）**：`scripts/review-gate.ps1` 不提供任何可跳過鎖定的公開參數，於 `Review`、`OpenPR`、`ReviewAndOpenPR` 與 `SyncMerge` 均無條件從已核准之 `base_sha`（即 `origin/main`）讀取全部 5 份治理檔案計算 SHA256 並提取至獨立暫存目錄執行，同時拒絕任何修改治理檔案之候選分支，杜絕候選分支自行放寬裁決條件。
 
 2. **工作樹外儲存狀態與審查報告（避免污染受審 `HEAD`）**
    - 預設儲存根目錄為工作樹外之 `%LOCALAPPDATA%\hiking-club-gate-runner\`（演練或隔離測試可透過 `-RunnerDataDir` 指定獨立外部路徑）：
      - `state/pipeline-state.json`：持久化記錄當前關卡、輪次、`base_sha`、`head_sha`、治理規則 SHA、最新裁決、錯誤分類、報告路徑、退件追蹤清單、PR 編號／網址／遠端 `headRefOid` 及合併狀態，供跨工作階段無縫續跑。
-     - `reports/gate-XX-roundN.md`、`gate-XX-roundN.verdict.json`、`gate-XX-roundN.codex.log`：每輪審查報告先寫於工作樹外，取得 `PASS` 後直接附入 GitHub PR 內容，絕不反向提交回候選分支以免改變受審 `head_sha`。
+     - `reports/gate-XX-roundN.md`、`gate-XX-roundN.verdict.json`、`gate-XX-roundN.events.jsonl`、`gate-XX-roundN.codex.log`：每輪審查報告與 CLI JSONL 執行事件軌跡先寫於工作樹外，取得 `PASS` 後直接附入 GitHub PR 內容，絕不反向提交回候選分支以免改變受審 `head_sha`。
 
 3. **退件追蹤與 SHA 失效鐵律**
    - 退件編號格式為 `G<Gate>-<三位序號>`（例如 `G0-001`、`G1-002`）。重審時系統自動將前輪退件清單注入審查上下文，Codex 必須沿用原編號逐項標示 `RESOLVED`、`OPEN` 或 `REOPENED` 並附上處理查驗紀錄。
@@ -54,7 +54,7 @@
 
 4. **錯誤分類與停止開 PR 條件**
    - 審查腳本嚴格區分五類結果：`MODEL_VERDICT_PASS`、`MODEL_VERDICT_BLOCK`、`INSUFFICIENT_EVIDENCE`、`PRECHECK_FAILED`、`CLI_EXECUTION_ERROR`。
-   - 僅當 `execution_mode == "REAL_CODEX_CLI"` 且結果為 `MODEL_VERDICT_PASS` 時，才允許執行 `OpenPR`；凡遇 CLI 超時、非零退出碼、JSON Schema 驗證失敗、Codex 版本不符、證據不足或 `STUB_TEST` 模式，一律禁止開立正式 PR。
+   - 僅當由已核准路徑之真實 Codex CLI 於同一行程記憶體內完成審查並取得 `MODEL_VERDICT_PASS`（`-Action ReviewAndOpenPR`，或由 `-Action OpenPR` 先核驗磁碟產物 SHA256／JSONL 事件流後委派即時行程內 `ReviewAndOpenPR` 複驗通過）時，才允許推送並開立 PR，絕不單憑可改寫之外部狀態檔放行開 PR；凡遇 CLI 超時、非零退出碼、JSON Schema 驗證失敗、Codex 版本不符、證據不足或 `STUB_TEST` 模式，一律禁止開立正式 PR。
 
 ---
 

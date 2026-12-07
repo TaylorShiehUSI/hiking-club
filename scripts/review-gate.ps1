@@ -5,13 +5,15 @@
 .DESCRIPTION
   Enforces Gate 0..7 workflow for TaylorShiehUSI/hiking-club:
   - Uses pwsh 7.4+ and strict UTF-8 (no BOM) across Chinese paths, stdin prompts, and reports.
-  - Stores pipeline-state.json and gate-XX-roundN.md outside the Git working tree so reports never mutate HEAD SHA.
-  - For Gate 01..07, loads governance rules, prompt template, JSON schema, and runner script directly from approved base_sha (origin/main).
-  - Separately classifies MODEL_VERDICT_PASS, MODEL_VERDICT_BLOCK, INSUFFICIENT_EVIDENCE, PRECHECK_FAILED, and CLI_EXECUTION_ERROR.
+  - Stores pipeline-state.json and gate-XX-roundN.{md,verdict.json,events.jsonl,codex.log} outside the Git working tree.
+  - For Gate 01..07 (across Review, OpenPR, ReviewAndOpenPR, and SyncMerge), unconditionally extracts and verifies
+    all governance files byte-for-byte from approved origin/main (no public bypass parameter exists).
+  - OpenPR independently re-runs prechecks and re-validates verdict JSON against locked schema, live Git SHAs,
+    artifact SHA256 hashes, and Codex JSONL execution telemetry (.events.jsonl & .codex.log) to reject forged state files.
 #>
 [CmdletBinding()]
 param(
-  [ValidateSet('Review', 'OpenPR', 'SyncMerge', 'Status')]
+  [ValidateSet('Review', 'OpenPR', 'ReviewAndOpenPR', 'SyncMerge', 'Status')]
   [string]$Action = 'Review',
 
   [ValidateSet('00', '01', '02', '03', '04', '05', '06', '07')]
@@ -20,8 +22,6 @@ param(
   [string]$RepoDir = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path,
 
   [string]$RunnerDataDir = (Join-Path $env:LOCALAPPDATA 'hiking-club-gate-runner'),
-
-  [string]$CodexPath = 'C:\Users\GE75\AppData\Roaming\npm\node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe',
 
   [int]$TimeoutSeconds = 480,
 
@@ -36,9 +36,7 @@ param(
   [string]$NextBranchName = '',
 
   [ValidateSet('None', 'ValidBlock', 'ValidPass', 'InvalidJson', 'SimulateTimeout', 'WrongSha')]
-  [string]$StubMode = 'None',
-
-  [string]$LockedGovernanceDir = ''
+  [string]$StubMode = 'None'
 )
 
 Set-StrictMode -Version Latest
@@ -48,6 +46,14 @@ $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 [Console]::InputEncoding = $utf8NoBom
 [Console]::OutputEncoding = $utf8NoBom
 $OutputEncoding = $utf8NoBom
+
+$GOVERNANCE_REL_PATHS = @(
+  'AGENTS.md',
+  'schemas/review-verdict.schema.json',
+  'scripts/gate-rules.json',
+  'scripts/review-prompt-template.md',
+  'scripts/review-gate.ps1'
+)
 
 function Write-Utf8File([string]$Path, [string]$Content) {
   $parent = Split-Path -Parent $Path
@@ -59,6 +65,22 @@ function Write-Utf8File([string]$Path, [string]$Content) {
 
 function Read-Utf8File([string]$Path) {
   return [System.IO.File]::ReadAllText($Path, $utf8NoBom)
+}
+
+function Get-StringSha256([string]$Text) {
+  $bytes = $utf8NoBom.GetBytes($Text)
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  try {
+    $hashBytes = $sha.ComputeHash($bytes)
+    return ([System.BitConverter]::ToString($hashBytes) -replace '-', '').ToUpperInvariant()
+  } finally {
+    $sha.Dispose()
+  }
+}
+
+function Get-NormalizedFileSha256([string]$Path) {
+  $txt = (Read-Utf8File $Path) -replace "`r`n", "`n"
+  return Get-StringSha256 $txt
 }
 
 function Invoke-Git([string[]]$GitArgs, [switch]$AllowFail) {
@@ -95,6 +117,30 @@ function Invoke-Git([string[]]$GitArgs, [switch]$AllowFail) {
   }
 }
 
+function Invoke-GitRawShow([string]$Spec) {
+  $psi = [System.Diagnostics.ProcessStartInfo]::new()
+  $psi.FileName = 'git'
+  $psi.WorkingDirectory = $RepoDir
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $psi.UseShellExecute = $false
+  $psi.CreateNoWindow = $true
+  $psi.StandardOutputEncoding = $utf8NoBom
+  $psi.StandardErrorEncoding = $utf8NoBom
+  $psi.ArgumentList.Add('show')
+  $psi.ArgumentList.Add($Spec)
+
+  $proc = [System.Diagnostics.Process]::Start($psi)
+  $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
+  $stderrTask = $proc.StandardError.ReadToEndAsync()
+  $proc.WaitForExit()
+  if ($proc.ExitCode -ne 0) {
+    $err = $stderrTask.GetAwaiter().GetResult()
+    throw "git show $Spec failed: $err"
+  }
+  return $stdoutTask.GetAwaiter().GetResult()
+}
+
 # Ensure out-of-worktree runner directories exist and verify they are OUTSIDE RepoDir
 $resolvedRepo = (Resolve-Path -LiteralPath $RepoDir).Path.TrimEnd('\')
 New-Item -ItemType Directory -Force -Path $RunnerDataDir | Out-Null
@@ -114,10 +160,10 @@ function Load-PipelineState {
     return (Read-Utf8File $stateFile | ConvertFrom-Json -Depth 20 -AsHashtable)
   }
   return @{
-    repo_dir      = $resolvedRepo
-    current_gate  = $Gate
-    updated_at    = (Get-Date).ToString('o')
-    gates         = @{}
+    repo_dir     = $resolvedRepo
+    current_gate = $Gate
+    updated_at   = (Get-Date).ToString('o')
+    gates        = @{}
   }
 }
 
@@ -141,6 +187,10 @@ function Ensure-GateState([hashtable]$StateObj, [string]$GateId) {
       evidence_status     = ''
       latest_report_path  = ''
       latest_json_path    = ''
+      latest_events_path  = ''
+      latest_log_path     = ''
+      artifact_hashes     = @{}
+      codex_thread_id     = ''
       finding_history     = @()
       pr_number           = $null
       pr_url              = ''
@@ -173,73 +223,426 @@ if ($Action -eq 'Status') {
 }
 
 # ============================================================================
-# GOVERNANCE LOCK: For Gate 01..07 in Review mode, execute locked governance from origin/main
+# NON-BYPASSABLE GOVERNANCE LOCK (Gate 01..07 across Review, OpenPR, ReviewAndOpenPR, SyncMerge)
+# No public parameter can skip this block: we compute SHA256 of all 5 governance blobs directly
+# from origin/main and verify that our own running script root ($PSScriptRoot/..) is outside RepoDir
+# AND matches every single blob hash from origin/main. Otherwise we extract fresh blobs and re-exec!
 # ============================================================================
-if ($Action -eq 'Review' -and $Gate -ne '00' -and [string]::IsNullOrWhiteSpace($LockedGovernanceDir)) {
-  [void](Invoke-Git @('fetch', 'origin', 'main'))
+$scriptRootParent = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path.TrimEnd('\')
+
+if ($Gate -ne '00' -and $Action -in @('Review', 'OpenPR', 'ReviewAndOpenPR', 'SyncMerge')) {
+  $fetchGov = Invoke-Git @('fetch', 'origin', 'main') -AllowFail
+  if ($fetchGov.ExitCode -ne 0) {
+    [Console]::Error.WriteLine("CLI_EXECUTION_ERROR: Failed to fetch origin/main for governance verification: $($fetchGov.StdErr)")
+    exit 3
+  }
   $approvedBaseSha = (Invoke-Git @('rev-parse', 'origin/main')).StdOut
   $candidateHeadSha = (Invoke-Git @('rev-parse', 'HEAD')).StdOut
 
-  $govPaths = @(
-    'AGENTS.md',
-    'schemas/review-verdict.schema.json',
-    'scripts/gate-rules.json',
-    'scripts/review-prompt-template.md',
-    'scripts/review-gate.ps1'
-  )
-
-  # Verify candidate branch did NOT alter any governance file relative to origin/main
-  $govDiff = (Invoke-Git (@('diff', '--name-only', "$approvedBaseSha..$candidateHeadSha", '--') + $govPaths)).StdOut
-  if (-not [string]::IsNullOrWhiteSpace($govDiff)) {
-    $st = Load-PipelineState
-    $gs = Ensure-GateState $st $Gate
-    $gs['round'] = [int]$gs['round'] + 1
-    $gs['base_sha'] = $approvedBaseSha
-    $gs['head_sha'] = $candidateHeadSha
-    $gs['governance_rule_sha'] = $approvedBaseSha
-    $gs['execution_mode'] = if ($StubMode -eq 'None') { 'REAL_CODEX_CLI' } else { 'STUB_TEST' }
-    $gs['outcome_category'] = 'PRECHECK_FAILED'
-    $gs['latest_verdict'] = 'BLOCK'
-    $repPath = Join-Path $reportsDir ("gate-{0}-round{1}.md" -f $Gate, $gs['round'])
-    Write-Utf8File -Path $repPath -Content "# Gate $Gate Round $($gs['round']) — PRECHECK_FAILED`n`nCandidate branch modified locked governance files:`n$govDiff"
-    $gs['latest_report_path'] = $repPath
-    Save-PipelineState $st
-    [Console]::Error.WriteLine("GOVERNANCE TAMPER BLOCKED: Candidate branch modified locked governance files:`n$govDiff")
-    exit 2
+  if ($Action -in @('Review', 'OpenPR', 'ReviewAndOpenPR')) {
+    $govDiff = (Invoke-Git (@('diff', '--name-only', "$approvedBaseSha..$candidateHeadSha", '--') + $GOVERNANCE_REL_PATHS)).StdOut
+    if (-not [string]::IsNullOrWhiteSpace($govDiff)) {
+      $st = Load-PipelineState
+      $gs = Ensure-GateState $st $Gate
+      $gs['round'] = [int]$gs['round'] + 1
+      $gs['base_sha'] = $approvedBaseSha
+      $gs['head_sha'] = $candidateHeadSha
+      $gs['governance_rule_sha'] = $approvedBaseSha
+      $gs['execution_mode'] = if ($StubMode -eq 'None') { 'REAL_CODEX_CLI' } else { 'STUB_TEST' }
+      $gs['outcome_category'] = 'PRECHECK_FAILED'
+      $gs['latest_verdict'] = 'BLOCK'
+      $repPath = Join-Path $reportsDir ("gate-{0}-round{1}.md" -f $Gate, $gs['round'])
+      Write-Utf8File -Path $repPath -Content ("# Gate {0} Round {1} — PRECHECK_FAILED`n`nCandidate branch modified locked governance files:`n{2}" -f $Gate, $gs['round'], $govDiff)
+      $gs['latest_report_path'] = $repPath
+      Save-PipelineState $st
+      [Console]::Error.WriteLine("GOVERNANCE TAMPER BLOCKED: Candidate branch modified locked governance files:`n$govDiff")
+      exit 2
+    }
   }
 
-  $tempGovDir = Join-Path ([System.IO.Path]::GetTempPath()) "hiking-locked-gov-$approvedBaseSha"
-  New-Item -ItemType Directory -Force -Path (Join-Path $tempGovDir 'scripts'), (Join-Path $tempGovDir 'schemas') | Out-Null
-  foreach ($gp in $govPaths) {
-    $blob = (Invoke-Git @('show', "${approvedBaseSha}:${gp}")).StdOut
-    Write-Utf8File -Path (Join-Path $tempGovDir ($gp -replace '/', '\')) -Content $blob
+  # Fetch canonical governance blobs from origin/main and compute normalized SHA256
+  $canonicalBlobs = @{}
+  $canonicalHashes = @{}
+  foreach ($gp in $GOVERNANCE_REL_PATHS) {
+    $rawBlob = Invoke-GitRawShow "${approvedBaseSha}:${gp}"
+    $normBlob = $rawBlob -replace "`r`n", "`n"
+    $canonicalBlobs[$gp] = $normBlob
+    $canonicalHashes[$gp] = Get-StringSha256 $normBlob
   }
 
-  $pwshExe = (Get-Process -Id $PID).Path
-  $reArgs = @(
-    '-NoProfile',
-    '-File', (Join-Path $tempGovDir 'scripts\review-gate.ps1'),
-    '-Action', 'Review',
-    '-Gate', $Gate,
-    '-RepoDir', $resolvedRepo,
-    '-RunnerDataDir', $resolvedRunner,
-    '-CodexPath', $CodexPath,
-    '-TimeoutSeconds', $TimeoutSeconds,
-    '-StubMode', $StubMode,
-    '-LockedGovernanceDir', $tempGovDir
-  )
-  if ($ExternalEvidencePaths.Count -gt 0) {
-    $reArgs += '-ExternalEvidencePaths'
-    $reArgs += ($ExternalEvidencePaths -join ',')
+  # Verify whether current executing script tree is ALREADY an exact verified extraction outside RepoDir
+  $isVerifiedLockedCopy = (-not $scriptRootParent.Equals($resolvedRepo, [System.StringComparison]::OrdinalIgnoreCase))
+  if ($isVerifiedLockedCopy) {
+    foreach ($gp in $GOVERNANCE_REL_PATHS) {
+      $localGovFile = Join-Path $scriptRootParent ($gp -replace '/', '\')
+      if (-not (Test-Path -LiteralPath $localGovFile)) {
+        $isVerifiedLockedCopy = $false
+        break
+      }
+      $localHash = Get-NormalizedFileSha256 $localGovFile
+      if ($localHash -ne $canonicalHashes[$gp]) {
+        $isVerifiedLockedCopy = $false
+        break
+      }
+    }
   }
-  & $pwshExe @reArgs
-  exit $LASTEXITCODE
+
+  if (-not $isVerifiedLockedCopy) {
+    $uniqueGovDir = Join-Path ([System.IO.Path]::GetTempPath()) ("hiking-locked-gov-{0}-{1}" -f $approvedBaseSha.Substring(0, 12), [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path (Join-Path $uniqueGovDir 'scripts'), (Join-Path $uniqueGovDir 'schemas') | Out-Null
+    try {
+      foreach ($gp in $GOVERNANCE_REL_PATHS) {
+        Write-Utf8File -Path (Join-Path $uniqueGovDir ($gp -replace '/', '\')) -Content $canonicalBlobs[$gp]
+      }
+      $pwshExe = (Get-Process -Id $PID).Path
+      $reArgs = @(
+        '-NoProfile',
+        '-File', (Join-Path $uniqueGovDir 'scripts\review-gate.ps1'),
+        '-Action', $Action,
+        '-Gate', $Gate,
+        '-RepoDir', $resolvedRepo,
+        '-RunnerDataDir', $resolvedRunner,
+        '-TimeoutSeconds', $TimeoutSeconds,
+        '-StubMode', $StubMode
+      )
+      if ($ExternalEvidencePaths.Count -gt 0) {
+        $reArgs += '-ExternalEvidencePaths'
+        $reArgs += ($ExternalEvidencePaths -join ',')
+      }
+      if (-not [string]::IsNullOrWhiteSpace($PRTitle)) {
+        $reArgs += @('-PRTitle', $PRTitle)
+      }
+      if (-not [string]::IsNullOrWhiteSpace($PRExtraNotes)) {
+        $reArgs += @('-PRExtraNotes', $PRExtraNotes)
+      }
+      if (-not [string]::IsNullOrWhiteSpace($NextGate)) {
+        $reArgs += @('-NextGate', $NextGate)
+      }
+      if (-not [string]::IsNullOrWhiteSpace($NextBranchName)) {
+        $reArgs += @('-NextBranchName', $NextBranchName)
+      }
+      & $pwshExe @reArgs
+      exit $LASTEXITCODE
+    } finally {
+      if (Test-Path -LiteralPath $uniqueGovDir) {
+        Remove-Item -LiteralPath $uniqueGovDir -Recurse -Force -ErrorAction SilentlyContinue
+      }
+    }
+  }
+}
+
+$govRoot = $scriptRootParent
+
+# ============================================================================
+# SHARED HELPER: Verify Gate Prechecks & Real Codex Telemetry Artifacts
+# ============================================================================
+function Test-GatePrechecks([string]$GateId, [string]$GovRootDir, [bool]$RequireRealCodexBinary) {
+  $dirty = (Invoke-Git @('status', '--porcelain')).StdOut
+  $headSha = (Invoke-Git @('rev-parse', 'HEAD')).StdOut
+  if (-not [string]::IsNullOrWhiteSpace($dirty)) {
+    return [PSCustomObject]@{
+      Ok       = $false
+      Category = 'PRECHECK_FAILED'
+      ExitCode = 2
+      BaseSha  = 'UNKNOWN'
+      HeadSha  = $headSha
+      GovSha   = 'UNKNOWN'
+      Reason   = ('工作樹存在未提交或未追蹤變更，受審 HEAD 無法固定：{0}```text{0}{1}{0}```' -f "`n", $dirty)
+    }
+  }
+
+  $fetchRes = Invoke-Git @('fetch', 'origin', 'main') -AllowFail
+  if ($fetchRes.ExitCode -ne 0) {
+    return [PSCustomObject]@{
+      Ok       = $false
+      Category = 'CLI_EXECUTION_ERROR'
+      ExitCode = 3
+      BaseSha  = 'UNKNOWN'
+      HeadSha  = $headSha
+      GovSha   = 'UNKNOWN'
+      Reason   = "無法同步遠端 origin/main：$($fetchRes.StdErr)"
+    }
+  }
+
+  $baseSha = (Invoke-Git @('rev-parse', 'origin/main')).StdOut
+  $govSha = if ($GateId -eq '00') { $headSha } else { $baseSha }
+
+  if ($baseSha -eq $headSha) {
+    return [PSCustomObject]@{
+      Ok       = $false
+      Category = 'PRECHECK_FAILED'
+      ExitCode = 2
+      BaseSha  = $baseSha
+      HeadSha  = $headSha
+      GovSha   = $govSha
+      Reason   = "受審 HEAD ($headSha) 與基準 origin/main 相同，尚無候選變更提交。"
+    }
+  }
+
+  $ancRes = Invoke-Git @('merge-base', '--is-ancestor', $baseSha, $headSha) -AllowFail
+  if ($ancRes.ExitCode -ne 0) {
+    return [PSCustomObject]@{
+      Ok       = $false
+      Category = 'PRECHECK_FAILED'
+      ExitCode = 2
+      BaseSha  = $baseSha
+      HeadSha  = $headSha
+      GovSha   = $govSha
+      Reason   = "候選分支未基於最新 origin/main ($baseSha)，請先同步基線後重新提交。"
+    }
+  }
+
+  $rulesPath = Join-Path $GovRootDir 'scripts\gate-rules.json'
+  $schemaPath = Join-Path $GovRootDir 'schemas\review-verdict.schema.json'
+  $promptTplPath = Join-Path $GovRootDir 'scripts\review-prompt-template.md'
+  foreach ($reqGov in @($rulesPath, $schemaPath, $promptTplPath)) {
+    if (-not (Test-Path -LiteralPath $reqGov)) {
+      return [PSCustomObject]@{
+        Ok       = $false
+        Category = 'PRECHECK_FAILED'
+        ExitCode = 2
+        BaseSha  = $baseSha
+        HeadSha  = $headSha
+        GovSha   = $govSha
+        Reason   = "缺少必要治理檔案：$reqGov"
+      }
+    }
+  }
+
+  $rulesConfig = Read-Utf8File $rulesPath | ConvertFrom-Json -Depth 15
+  $gateRule = $rulesConfig.gates.$GateId
+
+  if ($null -ne $gateRule.required_prev_gate -and $gateRule.required_prev_gate -ne '') {
+    $prevGateId = [string]$gateRule.required_prev_gate
+    $prevMarker = [string]$gateRule.required_prev_marker_file
+    $markerCheck = Invoke-Git @('cat-file', '-e', "${baseSha}:${prevMarker}") -AllowFail
+    if ($markerCheck.ExitCode -ne 0) {
+      return [PSCustomObject]@{
+        Ok       = $false
+        Category = 'PRECHECK_FAILED'
+        ExitCode = 2
+        BaseSha  = $baseSha
+        HeadSha  = $headSha
+        GovSha   = $govSha
+        Reason   = ('前關（Gate {0}）交付物 `{1}` 尚未合併進入遠端 origin/main ({2})，禁止偷跑 Gate {3}！' -f $prevGateId, $prevMarker, $baseSha, $GateId)
+      }
+    }
+  }
+
+  $changedPathsRaw = (Invoke-Git @('diff', '--name-only', "$baseSha..$headSha")).StdOut
+  $changedPaths = @($changedPathsRaw -split "`r?`n" | Where-Object { $_ -ne '' })
+  $outOfScope = @()
+  foreach ($cp in $changedPaths) {
+    $matched = $false
+    foreach ($pat in $gateRule.allowed_path_patterns) {
+      if ($cp -match $pat) { $matched = $true; break }
+    }
+    if (-not $matched) { $outOfScope += $cp }
+  }
+  if ($outOfScope.Count -gt 0) {
+    return [PSCustomObject]@{
+      Ok       = $false
+      Category = 'PRECHECK_FAILED'
+      ExitCode = 2
+      BaseSha  = $baseSha
+      HeadSha  = $headSha
+      GovSha   = $govSha
+      Reason   = ("變更檔案超出 Gate $GateId 允許範圍：`n- " + ($outOfScope -join "`n- "))
+    }
+  }
+
+  $headTreeRaw = (Invoke-Git @('ls-tree', '-r', '--name-only', $headSha)).StdOut
+  $headFiles = @($headTreeRaw -split "`r?`n" | Where-Object { $_ -ne '' })
+  $forbiddenFound = @()
+  foreach ($hf in $headFiles) {
+    foreach ($fpat in $gateRule.forbidden_existing_at_head_patterns) {
+      if ($hf -match $fpat) { $forbiddenFound += "$hf (matched $fpat)" }
+    }
+  }
+  if ($forbiddenFound.Count -gt 0) {
+    return [PSCustomObject]@{
+      Ok       = $false
+      Category = 'PRECHECK_FAILED'
+      ExitCode = 2
+      BaseSha  = $baseSha
+      HeadSha  = $headSha
+      GovSha   = $govSha
+      Reason   = ("HEAD 工作樹包含本關禁止存在之超前檔案：`n- " + ($forbiddenFound -join "`n- "))
+    }
+  }
+
+  $missingDeliverables = @()
+  foreach ($deliv in $gateRule.required_deliverables) {
+    if ($headFiles -notcontains $deliv) {
+      $missingDeliverables += $deliv
+    }
+  }
+  if ($missingDeliverables.Count -gt 0) {
+    return [PSCustomObject]@{
+      Ok       = $false
+      Category = 'INSUFFICIENT_EVIDENCE'
+      ExitCode = 4
+      BaseSha  = $baseSha
+      HeadSha  = $headSha
+      GovSha   = $govSha
+      Reason   = ("缺少 Gate $GateId 必要交付物：`n- " + ($missingDeliverables -join "`n- "))
+    }
+  }
+
+  $resolvedCodexPath = ''
+  if ($RequireRealCodexBinary) {
+    foreach ($candidatePath in @($rulesConfig.approved_codex_paths)) {
+      if (-not [string]::IsNullOrWhiteSpace($candidatePath) -and (Test-Path -LiteralPath $candidatePath)) {
+        $resolvedCodexPath = $candidatePath
+        break
+      }
+    }
+    if ([string]::IsNullOrWhiteSpace($resolvedCodexPath)) {
+      return [PSCustomObject]@{
+        Ok       = $false
+        Category = 'CLI_EXECUTION_ERROR'
+        ExitCode = 3
+        BaseSha  = $baseSha
+        HeadSha  = $headSha
+        GovSha   = $govSha
+        Reason   = "找不到 gate-rules.json 核准路徑清單中之 Codex CLI 執行檔。"
+      }
+    }
+    $verOut = (& $resolvedCodexPath --version 2>&1 | Out-String).Trim()
+    if (-not $verOut.StartsWith([string]$rulesConfig.expected_codex_version_prefix)) {
+      return [PSCustomObject]@{
+        Ok       = $false
+        Category = 'CLI_EXECUTION_ERROR'
+        ExitCode = 3
+        BaseSha  = $baseSha
+        HeadSha  = $headSha
+        GovSha   = $govSha
+        Reason   = "Codex CLI 版本不符預期前綴（預期 $($rulesConfig.expected_codex_version_prefix)*，實際：$verOut）"
+      }
+    }
+  }
+
+  return [PSCustomObject]@{
+    Ok            = $true
+    BaseSha       = $baseSha
+    HeadSha       = $headSha
+    GovSha        = $govSha
+    CodexBinary   = $resolvedCodexPath
+    RulesConfig   = $rulesConfig
+    GateRule      = $gateRule
+    SchemaPath    = $schemaPath
+    PromptTplPath = $promptTplPath
+  }
+}
+
+function Test-CodexTelemetryAndVerdict(
+  [string]$VerdictJsonPath,
+  [string]$EventsJsonlPath,
+  [string]$CodexLogPath,
+  [string]$SchemaPath,
+  [string]$ExpectedGate,
+  [string]$ExpectedBaseSha,
+  [string]$ExpectedHeadSha,
+  [string]$ExpectedGovSha,
+  [bool]$RequireRealTelemetry
+) {
+  if (-not (Test-Path -LiteralPath $VerdictJsonPath)) {
+    return [PSCustomObject]@{ Ok = $false; Reason = "缺少裁決 JSON 檔案：$VerdictJsonPath" }
+  }
+  $rawJsonText = Read-Utf8File $VerdictJsonPath
+  $schemaText = Read-Utf8File $SchemaPath
+  if (-not ($rawJsonText | Test-Json -Schema $schemaText -ErrorAction SilentlyContinue)) {
+    return [PSCustomObject]@{ Ok = $false; Reason = ('Codex 輸出未通過 JSON Schema 驗證：{0}```json{0}{1}{0}```' -f "`n", $rawJsonText) }
+  }
+
+  $vObj = $rawJsonText | ConvertFrom-Json -Depth 15
+  if ($vObj.gate -ne $ExpectedGate) {
+    return [PSCustomObject]@{ Ok = $false; Reason = "裁決 JSON gate ($($vObj.gate)) 與當前關卡 ($ExpectedGate) 不符。" }
+  }
+  if ($vObj.reviewed_base_sha -ne $ExpectedBaseSha -or $vObj.reviewed_head_sha -ne $ExpectedHeadSha -or $vObj.governance_rule_sha -ne $ExpectedGovSha) {
+    return [PSCustomObject]@{
+      Ok     = $false
+      Reason = "裁決 SHA 不符（預期 base=$ExpectedBaseSha, head=$ExpectedHeadSha, gov=$ExpectedGovSha；實際 base=$($vObj.reviewed_base_sha), head=$($vObj.reviewed_head_sha), gov=$($vObj.governance_rule_sha)）。"
+    }
+  }
+
+  $openBlocking = @($vObj.findings | Where-Object {
+    ($_.status -in @('OPEN', 'REOPENED')) -and ($_.blocking -eq $true -or $_.severity -in @('CRITICAL', 'MAJOR'))
+  })
+  if ($vObj.verdict -eq 'PASS' -and ($vObj.evidence_status -ne 'SUFFICIENT' -or $openBlocking.Count -gt 0)) {
+    return [PSCustomObject]@{ Ok = $false; Reason = "裁決邏輯矛盾：存在未解決阻斷性退件或證據不足卻標為 PASS。" }
+  }
+
+  $threadId = ''
+  if ($RequireRealTelemetry) {
+    if (-not (Test-Path -LiteralPath $CodexLogPath) -or -not (Test-Path -LiteralPath $EventsJsonlPath)) {
+      return [PSCustomObject]@{ Ok = $false; Reason = "缺少真實 Codex CLI 執行日誌或 JSONL 事件軌跡（$CodexLogPath / $EventsJsonlPath）。" }
+    }
+    $logText = Read-Utf8File $CodexLogPath
+    if ($logText -match 'STUB_TEST mode invoked' -or $logText -notmatch '=== EXIT CODE: 0 ===') {
+      return [PSCustomObject]@{ Ok = $false; Reason = "CLI 執行日誌未通過真實性核驗（含 STUB_TEST 標記或非零退出碼）。" }
+    }
+
+    $eventLines = @((Read-Utf8File $EventsJsonlPath) -split "`r?`n" | Where-Object { $_.Trim() -ne '' })
+    $hasTurnCompleted = $false
+    $inputTokens = 0
+    $outputTokens = 0
+    $matchedAgentMessage = $false
+
+    foreach ($el in $eventLines) {
+      try {
+        $ev = $el | ConvertFrom-Json -Depth 20
+      } catch {
+        continue
+      }
+      if ($ev.PSObject.Properties['type']) {
+        if ($ev.type -eq 'thread.started' -and $ev.PSObject.Properties['thread_id']) {
+          $threadId = [string]$ev.thread_id
+        } elseif ($ev.type -eq 'turn.completed' -and $ev.PSObject.Properties['usage']) {
+          $hasTurnCompleted = $true
+          $inputTokens = [int]$ev.usage.input_tokens
+          $outputTokens = [int]$ev.usage.output_tokens
+        } elseif ($ev.type -eq 'item.completed' -and $ev.PSObject.Properties['item']) {
+          $it = $ev.item
+          if ($it.PSObject.Properties['type'] -and $it.type -eq 'agent_message' -and $it.PSObject.Properties['text']) {
+            try {
+              $msgObj = ([string]$it.text) | ConvertFrom-Json -Depth 15
+              if ($msgObj.reviewed_head_sha -eq $ExpectedHeadSha -and
+                  $msgObj.reviewed_base_sha -eq $ExpectedBaseSha -and
+                  $msgObj.verdict -eq $vObj.verdict) {
+                $matchedAgentMessage = $true
+              }
+            } catch {}
+          }
+        }
+      }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($threadId) -or -not $hasTurnCompleted -or $inputTokens -le 0 -or $outputTokens -le 0 -or -not $matchedAgentMessage) {
+      return [PSCustomObject]@{
+        Ok     = $false
+        Reason = "Codex JSONL 事件流驗證失敗（threadId='$threadId', turnCompleted=$hasTurnCompleted, inTokens=$inputTokens, outTokens=$outputTokens, matchedMsg=$matchedAgentMessage），疑似偽造或中斷之執行結果。"
+      }
+    }
+  }
+
+  return [PSCustomObject]@{
+    Ok         = $true
+    VerdictObj = $vObj
+    ThreadId   = $threadId
+  }
 }
 
 # ============================================================================
-# ACTION: REVIEW
+# CORE REVIEW ROUTINE (used by Review and atomic ReviewAndOpenPR)
 # ============================================================================
-if ($Action -eq 'Review') {
+$inMemoryVerifiedPass = $null
+
+if ($Action -in @('Review', 'ReviewAndOpenPR')) {
+  if ($Action -eq 'ReviewAndOpenPR' -and $StubMode -ne 'None') {
+    throw "ReviewAndOpenPR forbids StubMode ($StubMode)."
+  }
+
   $st = Load-PipelineState
   $st['current_gate'] = $Gate
   $gs = Ensure-GateState $st $Gate
@@ -248,6 +651,7 @@ if ($Action -eq 'Review') {
 
   $reportMdPath = Join-Path $reportsDir ("gate-{0}-round{1}.md" -f $Gate, $round)
   $verdictJsonPath = Join-Path $reportsDir ("gate-{0}-round{1}.verdict.json" -f $Gate, $round)
+  $eventsJsonlPath = Join-Path $reportsDir ("gate-{0}-round{1}.events.jsonl" -f $Gate, $round)
   $codexLogPath = Join-Path $reportsDir ("gate-{0}-round{1}.codex.log" -f $Gate, $round)
 
   function Record-FailureAndExit([string]$Category, [string]$Reason, [string]$BaseShaVal, [string]$HeadShaVal, [string]$GovShaVal, [int]$ExitCodeVal) {
@@ -278,6 +682,7 @@ if ($Action -eq 'Review') {
     $gs['latest_verdict'] = 'BLOCK'
     $gs['evidence_status'] = if ($Category -eq 'INSUFFICIENT_EVIDENCE') { 'INSUFFICIENT' } else { 'UNVERIFIED' }
     $gs['latest_report_path'] = $reportMdPath
+    $gs['artifact_hashes'] = @{}
     $gs['rounds'] += @{
       round            = $round
       base_sha         = $BaseShaVal
@@ -286,103 +691,31 @@ if ($Action -eq 'Review') {
       outcome_category = $Category
       verdict          = 'BLOCK'
       report_path      = $reportMdPath
-      timestamp        = (Get-Date).ToString('o')
+      timestamp        = $tsNow
     }
     Save-PipelineState $st
     Write-Output "[$Category] Gate $Gate Round $round -> BLOCK. Report: $reportMdPath"
     exit $ExitCodeVal
   }
 
-  # 1. Working tree must be completely clean so HEAD SHA matches disk 100%
-  $dirty = (Invoke-Git @('status', '--porcelain')).StdOut
-  $headSha = (Invoke-Git @('rev-parse', 'HEAD')).StdOut
-  if (-not [string]::IsNullOrWhiteSpace($dirty)) {
-    $dirtyMsg = ('工作樹存在未提交或未追蹤變更，受審 HEAD 無法固定：{0}```text{0}{1}{0}```' -f "`n", $dirty)
-    Record-FailureAndExit -Category 'PRECHECK_FAILED' -Reason $dirtyMsg -BaseShaVal 'UNKNOWN' -HeadShaVal $headSha -GovShaVal 'UNKNOWN' -ExitCodeVal 2
+  $pre = Test-GatePrechecks -GateId $Gate -GovRootDir $govRoot -RequireRealCodexBinary ($StubMode -eq 'None')
+  if (-not $pre.Ok) {
+    Record-FailureAndExit -Category $pre.Category -Reason $pre.Reason -BaseShaVal $pre.BaseSha -HeadShaVal $pre.HeadSha -GovShaVal $pre.GovSha -ExitCodeVal $pre.ExitCode
   }
 
-  # 2. Fetch and verify remote origin/main baseline
-  $fetchRes = Invoke-Git @('fetch', 'origin', 'main') -AllowFail
-  if ($fetchRes.ExitCode -ne 0) {
-    Record-FailureAndExit -Category 'CLI_EXECUTION_ERROR' -Reason "無法同步遠端 origin/main：$($fetchRes.StdErr)" -BaseShaVal 'UNKNOWN' -HeadShaVal $headSha -GovShaVal 'UNKNOWN' -ExitCodeVal 3
-  }
-  $baseSha = (Invoke-Git @('rev-parse', 'origin/main')).StdOut
-  $govRoot = if ([string]::IsNullOrWhiteSpace($LockedGovernanceDir)) { $resolvedRepo } else { $LockedGovernanceDir }
-  $govSha = if ($Gate -eq '00') { $headSha } else { $baseSha }
+  $baseSha = $pre.BaseSha
+  $headSha = $pre.HeadSha
+  $govSha = $pre.GovSha
+  $gateRule = $pre.GateRule
+  $schemaPath = $pre.SchemaPath
+  $promptTplPath = $pre.PromptTplPath
 
-  if ($baseSha -eq $headSha) {
-    Record-FailureAndExit -Category 'PRECHECK_FAILED' -Reason "受審 HEAD ($headSha) 與基準 origin/main 相同，尚無候選變更提交。" -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 2
-  }
-
-  $ancRes = Invoke-Git @('merge-base', '--is-ancestor', $baseSha, $headSha) -AllowFail
-  if ($ancRes.ExitCode -ne 0) {
-    Record-FailureAndExit -Category 'PRECHECK_FAILED' -Reason "候選分支未基於最新 origin/main ($baseSha)，請先同步基線後重新提交。" -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 2
-  }
-
-  # 3. Load gate-rules.json and schema from governance root
-  $rulesPath = Join-Path $govRoot 'scripts\gate-rules.json'
-  $schemaPath = Join-Path $govRoot 'schemas\review-verdict.schema.json'
-  $promptTplPath = Join-Path $govRoot 'scripts\review-prompt-template.md'
-  foreach ($reqGov in @($rulesPath, $schemaPath, $promptTplPath)) {
-    if (-not (Test-Path -LiteralPath $reqGov)) {
-      Record-FailureAndExit -Category 'PRECHECK_FAILED' -Reason "缺少必要治理檔案：$reqGov" -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 2
-    }
-  }
-  $rulesConfig = Read-Utf8File $rulesPath | ConvertFrom-Json -Depth 15
-  $gateRule = $rulesConfig.gates.$Gate
-
-  # 4. Verify previous gate merged into origin/main
   if ($null -ne $gateRule.required_prev_gate -and $gateRule.required_prev_gate -ne '') {
-    $prevGateId = [string]$gateRule.required_prev_gate
-    $prevMarker = [string]$gateRule.required_prev_marker_file
-    $markerCheck = Invoke-Git @('cat-file', '-e', "${baseSha}:${prevMarker}") -AllowFail
-    if ($markerCheck.ExitCode -ne 0) {
-      $prevMsg = ('前關（Gate {0}）交付物 `{1}` 尚未合併進入遠端 origin/main ({2})，禁止偷跑 Gate {3}！' -f $prevGateId, $prevMarker, $baseSha, $Gate)
-      Record-FailureAndExit -Category 'PRECHECK_FAILED' -Reason $prevMsg -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 2
-    }
-    $prevState = Ensure-GateState $st $prevGateId
+    $prevState = Ensure-GateState $st ([string]$gateRule.required_prev_gate)
     if (-not $prevState['merged']) {
       $prevState['merged'] = $true
       $prevState['merged_commit_sha'] = $baseSha
     }
-  }
-
-  # 5. Verify changed paths match allowed_path_patterns and HEAD has no forbidden files
-  $changedPathsRaw = (Invoke-Git @('diff', '--name-only', "$baseSha..$headSha")).StdOut
-  $changedPaths = @($changedPathsRaw -split "`r?`n" | Where-Object { $_ -ne '' })
-  $outOfScope = @()
-  foreach ($cp in $changedPaths) {
-    $matched = $false
-    foreach ($pat in $gateRule.allowed_path_patterns) {
-      if ($cp -match $pat) { $matched = $true; break }
-    }
-    if (-not $matched) { $outOfScope += $cp }
-  }
-  if ($outOfScope.Count -gt 0) {
-    Record-FailureAndExit -Category 'PRECHECK_FAILED' -Reason ("變更檔案超出 Gate $Gate 允許範圍：`n- " + ($outOfScope -join "`n- ")) -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 2
-  }
-
-  $headTreeRaw = (Invoke-Git @('ls-tree', '-r', '--name-only', $headSha)).StdOut
-  $headFiles = @($headTreeRaw -split "`r?`n" | Where-Object { $_ -ne '' })
-  $forbiddenFound = @()
-  foreach ($hf in $headFiles) {
-    foreach ($fpat in $gateRule.forbidden_existing_at_head_patterns) {
-      if ($hf -match $fpat) { $forbiddenFound += "$hf (matched $fpat)" }
-    }
-  }
-  if ($forbiddenFound.Count -gt 0) {
-    Record-FailureAndExit -Category 'PRECHECK_FAILED' -Reason ("HEAD 工作樹包含本關禁止存在之超前檔案：`n- " + ($forbiddenFound -join "`n- ")) -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 2
-  }
-
-  # 6. Verify required deliverables exist at HEAD
-  $missingDeliverables = @()
-  foreach ($deliv in $gateRule.required_deliverables) {
-    if ($headFiles -notcontains $deliv) {
-      $missingDeliverables += $deliv
-    }
-  }
-  if ($missingDeliverables.Count -gt 0) {
-    Record-FailureAndExit -Category 'INSUFFICIENT_EVIDENCE' -Reason ("缺少 Gate $Gate 必要交付物：`n- " + ($missingDeliverables -join "`n- ")) -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 4
   }
 
   # Verify external evidence paths if supplied
@@ -399,30 +732,18 @@ if ($Action -eq 'Review') {
     }
   }
 
-  # 7. Verify Codex CLI binary & version (when in REAL_CODEX_CLI mode)
-  if ($StubMode -eq 'None') {
-    if (-not (Test-Path -LiteralPath $CodexPath)) {
-      Record-FailureAndExit -Category 'CLI_EXECUTION_ERROR' -Reason "找不到 Codex CLI 執行檔：$CodexPath" -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 3
-    }
-    $verOut = (& $CodexPath --version 2>&1 | Out-String).Trim()
-    if (-not $verOut.StartsWith([string]$rulesConfig.expected_codex_version_prefix)) {
-      Record-FailureAndExit -Category 'CLI_EXECUTION_ERROR' -Reason "Codex CLI 版本不符預期前綴（預期 $($rulesConfig.expected_codex_version_prefix)*，實際：$verOut）" -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 3
-    }
-  }
-
-  # 8. Build UTF-8 Review Prompt
   $changedNameStatus = (Invoke-Git @('diff', '--name-status', "$baseSha..$headSha")).StdOut
   $delivBlock = ($gateRule.required_deliverables | ForEach-Object { '- `{0}`' -f $_ }) -join "`n"
   $checkBlock = ($gateRule.checklist | ForEach-Object { "- $_" }) -join "`n"
 
   $priorFindings = @($gs['finding_history'])
   $priorBlock = if ($priorFindings.Count -eq 0) {
-    "本輪為此關卡首次送審（無前輪退件紀錄）。"
+    '本輪為此關卡首次送審（無前輪退件紀錄）。'
   } else {
     ($priorFindings | ConvertTo-Json -Depth 10)
   }
   $extBlock = if ($extLines.Count -eq 0) {
-    "無額外工作樹外檔案（所有審查證據位於儲存庫受審 Commit 內）。"
+    '無額外工作樹外檔案（所有審查證據位於儲存庫受審 Commit 內）。'
   } else {
     ($extLines -join "`n")
   }
@@ -440,17 +761,19 @@ if ($Action -eq 'Review') {
   $promptText = $promptText.Replace('{{PRIOR_FINDINGS_BLOCK}}', $priorBlock)
   $promptText = $promptText.Replace('{{EXTERNAL_EVIDENCE_BLOCK}}', $extBlock)
 
-  if (Test-Path -LiteralPath $verdictJsonPath) { Remove-Item -LiteralPath $verdictJsonPath -Force }
+  foreach ($fp in @($verdictJsonPath, $eventsJsonlPath, $codexLogPath)) {
+    if (Test-Path -LiteralPath $fp) { Remove-Item -LiteralPath $fp -Force }
+  }
 
-  # 9. Invoke Codex CLI (or deterministic StubMode for failure-mode tests)
   if ($StubMode -ne 'None') {
     Write-Utf8File -Path $codexLogPath -Content "STUB_TEST mode invoked: $StubMode"
+    Write-Utf8File -Path $eventsJsonlPath -Content '{"type":"stub.test"}'
     switch ($StubMode) {
       'SimulateTimeout' {
-        Record-FailureAndExit -Category 'CLI_EXECUTION_ERROR' -Reason "Codex CLI 執行逾時（Stub 模擬超時測試）。" -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 3
+        Record-FailureAndExit -Category 'CLI_EXECUTION_ERROR' -Reason 'Codex CLI 執行逾時（Stub 模擬超時測試）。' -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 3
       }
       'InvalidJson' {
-        Write-Utf8File -Path $verdictJsonPath -Content "{ invalid json payload"
+        Write-Utf8File -Path $verdictJsonPath -Content '{ invalid json payload'
       }
       'WrongSha' {
         $fake = @{
@@ -521,8 +844,9 @@ if ($Action -eq 'Review') {
       }
     }
   } else {
+    $approvedCodexExe = $pre.CodexBinary
     $psi = [System.Diagnostics.ProcessStartInfo]::new()
-    $psi.FileName = $CodexPath
+    $psi.FileName = $approvedCodexExe
     $psi.WorkingDirectory = $resolvedRepo
     $psi.RedirectStandardInput = $true
     $psi.RedirectStandardOutput = $true
@@ -539,6 +863,7 @@ if ($Action -eq 'Review') {
       'exec',
       '--sandbox', 'read-only',
       '--ephemeral',
+      '--json',
       '--color', 'never',
       '-C', $resolvedRepo,
       '--output-schema', $schemaPath,
@@ -547,6 +872,8 @@ if ($Action -eq 'Review') {
     )
     foreach ($ca in $cliArgs) { $psi.ArgumentList.Add($ca) }
 
+    $startAt = (Get-Date).ToString('o')
+    $verStr = (& $approvedCodexExe --version 2>&1 | Out-String).Trim()
     $proc = [System.Diagnostics.Process]::Start($psi)
     $promptBytes = $utf8NoBom.GetBytes($promptText)
     $proc.StandardInput.BaseStream.Write($promptBytes, 0, $promptBytes.Length)
@@ -557,15 +884,29 @@ if ($Action -eq 'Review') {
     $errTask = $proc.StandardError.ReadToEndAsync()
 
     $finished = $proc.WaitForExit($TimeoutSeconds * 1000)
+    $endAt = (Get-Date).ToString('o')
     if (-not $finished) {
       try { $proc.Kill($true) } catch {}
-      Write-Utf8File -Path $codexLogPath -Content "TIMEOUT after ${TimeoutSeconds}s"
+      Write-Utf8File -Path $codexLogPath -Content "TIMEOUT after ${TimeoutSeconds}s (started $startAt, killed $endAt)"
       Record-FailureAndExit -Category 'CLI_EXECUTION_ERROR' -Reason "Codex CLI 執行超過 ${TimeoutSeconds} 秒逾時，已中止程序並禁止開立 PR。" -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 3
     }
 
     $cOut = $outTask.GetAwaiter().GetResult()
     $cErr = $errTask.GetAwaiter().GetResult()
-    Write-Utf8File -Path $codexLogPath -Content "=== EXIT CODE: $($proc.ExitCode) ===`n=== STDOUT ===`n$cOut`n=== STDERR ===`n$cErr"
+    Write-Utf8File -Path $eventsJsonlPath -Content $cOut
+    $logHeader = @(
+      "=== CODEX CLI EXECUTION LOG ===",
+      "STARTED_AT: $startAt",
+      "COMPLETED_AT: $endAt",
+      "CODEX_BINARY: $approvedCodexExe",
+      "CODEX_VERSION: $verStr",
+      "ARGUMENTS: $($cliArgs -join ' ')",
+      "PROMPT_SHA256: $(Get-StringSha256 $promptText)",
+      "=== EXIT CODE: $($proc.ExitCode) ===",
+      "=== STDERR ===",
+      $cErr
+    ) -join "`n"
+    Write-Utf8File -Path $codexLogPath -Content $logHeader
 
     if ($proc.ExitCode -ne 0) {
       $cliErrMsg = ('Codex CLI 非零退出碼（Exit {0}）。請檢查日誌：`{1}`' -f $proc.ExitCode, $codexLogPath)
@@ -573,37 +914,28 @@ if ($Action -eq 'Review') {
     }
   }
 
-  # 10. Parse and strictly validate JSON verdict output
-  if (-not (Test-Path -LiteralPath $verdictJsonPath)) {
-    Record-FailureAndExit -Category 'CLI_EXECUTION_ERROR' -Reason "Codex CLI 未產出裁決 JSON 檔案：$verdictJsonPath" -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 3
+  $telemetryCheck = Test-CodexTelemetryAndVerdict `
+    -VerdictJsonPath $verdictJsonPath `
+    -EventsJsonlPath $eventsJsonlPath `
+    -CodexLogPath $codexLogPath `
+    -SchemaPath $schemaPath `
+    -ExpectedGate $Gate `
+    -ExpectedBaseSha $baseSha `
+    -ExpectedHeadSha $headSha `
+    -ExpectedGovSha $govSha `
+    -RequireRealTelemetry ($StubMode -eq 'None')
+
+  if (-not $telemetryCheck.Ok) {
+    Record-FailureAndExit -Category 'CLI_EXECUTION_ERROR' -Reason $telemetryCheck.Reason -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 3
   }
 
-  $rawJsonText = Read-Utf8File $verdictJsonPath
-  $schemaText = Read-Utf8File $schemaPath
-  if (-not ($rawJsonText | Test-Json -Schema $schemaText -ErrorAction SilentlyContinue)) {
-    $schemaErrMsg = ('Codex 輸出未通過 JSON Schema 驗證。原始內容：{0}```json{0}{1}{0}```' -f "`n", $rawJsonText)
-    Record-FailureAndExit -Category 'CLI_EXECUTION_ERROR' -Reason $schemaErrMsg -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 3
-  }
+  $vObj = $telemetryCheck.VerdictObj
+  $threadId = $telemetryCheck.ThreadId
 
-  $vObj = $rawJsonText | ConvertFrom-Json -Depth 15
-  if ($vObj.reviewed_base_sha -ne $baseSha -or $vObj.reviewed_head_sha -ne $headSha -or $vObj.governance_rule_sha -ne $govSha) {
-    Record-FailureAndExit -Category 'CLI_EXECUTION_ERROR' -Reason "Codex 回傳之受審 SHA 與實際送審座標不符（預期 base=$baseSha, head=$headSha, gov=$govSha；實際 base=$($vObj.reviewed_base_sha), head=$($vObj.reviewed_head_sha), gov=$($vObj.governance_rule_sha)）。" -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 3
-  }
-
-  # Check consistency between findings, evidence_status, and verdict
-  $openBlocking = @($vObj.findings | Where-Object {
-    ($_.status -in @('OPEN', 'REOPENED')) -and ($_.blocking -eq $true -or $_.severity -in @('CRITICAL', 'MAJOR'))
-  })
-
-  if ($vObj.verdict -eq 'PASS' -and ($vObj.evidence_status -ne 'SUFFICIENT' -or $openBlocking.Count -gt 0)) {
-    Record-FailureAndExit -Category 'CLI_EXECUTION_ERROR' -Reason "Codex 輸出邏輯矛盾：存在未解決之阻斷性退件或證據不足，卻回傳 PASS，系統自動攔截並拒絕採認。" -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 3
-  }
-
-  # Check that all prior round finding IDs were preserved
   $returnedIds = @($vObj.findings | ForEach-Object { $_.id })
   $missingPriorIds = @($priorFindings | ForEach-Object { $_['id'] } | Where-Object { $returnedIds -notcontains $_ })
   if ($missingPriorIds.Count -gt 0) {
-    Record-FailureAndExit -Category 'CLI_EXECUTION_ERROR' -Reason ("重審未保留前輪退件編號：" + ($missingPriorIds -join ', ')) -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 3
+    Record-FailureAndExit -Category 'CLI_EXECUTION_ERROR' -Reason ('重審未保留前輪退件編號：' + ($missingPriorIds -join ', ')) -BaseShaVal $baseSha -HeadShaVal $headSha -GovShaVal $govSha -ExitCodeVal 3
   }
 
   $outcomeCat = if ($vObj.evidence_status -eq 'INSUFFICIENT') {
@@ -614,7 +946,6 @@ if ($Action -eq 'Review') {
     'MODEL_VERDICT_BLOCK'
   }
 
-  # 11. Render out-of-worktree gate-XX-roundN.md report
   $findingsTable = if (@($vObj.findings).Count -eq 0) {
     '_本輪無退件或缺陷項目。_'
   } else {
@@ -646,6 +977,7 @@ if ($Action -eq 'Review') {
     ('- **VERDICT**: **{0}**' -f $vObj.verdict),
     ('- **Outcome Category**: `{0}`' -f $outcomeCat),
     ('- **Execution Mode**: `{0}`' -f $execMode),
+    ('- **Codex Thread ID**: `{0}`' -f $(if ($threadId) { $threadId } else { 'N/A (STUB)' })),
     ('- **Gate**: `Gate {0}` — {1}' -f $Gate, $gateRule.title),
     ('- **Round**: `{0}`' -f $round),
     ('- **Base SHA (`origin/main`)**: `{0}`' -f $baseSha),
@@ -669,7 +1001,13 @@ if ($Action -eq 'Review') {
 
   Write-Utf8File -Path $reportMdPath -Content $reportMd
 
-  # 12. Persist pipeline-state.json outside worktree
+  $artHashes = @{
+    report_sha256  = (Get-FileHash -LiteralPath $reportMdPath -Algorithm SHA256).Hash
+    verdict_sha256 = (Get-FileHash -LiteralPath $verdictJsonPath -Algorithm SHA256).Hash
+    events_sha256  = (Get-FileHash -LiteralPath $eventsJsonlPath -Algorithm SHA256).Hash
+    log_sha256     = (Get-FileHash -LiteralPath $codexLogPath -Algorithm SHA256).Hash
+  }
+
   $newHistory = @()
   foreach ($f in $vObj.findings) {
     $newHistory += @{
@@ -696,6 +1034,10 @@ if ($Action -eq 'Review') {
   $gs['evidence_status'] = [string]$vObj.evidence_status
   $gs['latest_report_path'] = $reportMdPath
   $gs['latest_json_path'] = $verdictJsonPath
+  $gs['latest_events_path'] = $eventsJsonlPath
+  $gs['latest_log_path'] = $codexLogPath
+  $gs['artifact_hashes'] = $artHashes
+  $gs['codex_thread_id'] = $threadId
   $gs['finding_history'] = $newHistory
   $gs['rounds'] += @{
     round            = $round
@@ -705,62 +1047,153 @@ if ($Action -eq 'Review') {
     execution_mode   = $execMode
     outcome_category = $outcomeCat
     verdict          = [string]$vObj.verdict
+    thread_id        = $threadId
     report_path      = $reportMdPath
     json_path        = $verdictJsonPath
+    events_path      = $eventsJsonlPath
     log_path         = $codexLogPath
-    timestamp        = (Get-Date).ToString('o')
+    artifact_hashes  = $artHashes
+    timestamp        = $revTs
   }
   Save-PipelineState $st
 
-  Write-Output "VERDICT: $($vObj.verdict) | Category: $outcomeCat | Mode: $execMode | Head: $headSha | Report: $reportMdPath"
-  if ($vObj.verdict -eq 'PASS' -and $outcomeCat -eq 'MODEL_VERDICT_PASS') {
-    exit 0
-  } else {
+  Write-Output "VERDICT: $($vObj.verdict) | Category: $outcomeCat | Mode: $execMode | Thread: $threadId | Head: $headSha | Report: $reportMdPath"
+  if ($Action -eq 'Review') {
+    if ($vObj.verdict -eq 'PASS' -and $outcomeCat -eq 'MODEL_VERDICT_PASS') {
+      exit 0
+    } else {
+      exit 1
+    }
+  }
+
+  # For atomic ReviewAndOpenPR, abort immediately if not PASS
+  if ($vObj.verdict -ne 'PASS' -or $outcomeCat -ne 'MODEL_VERDICT_PASS') {
     exit 1
+  }
+  $inMemoryVerifiedPass = [PSCustomObject]@{
+    BaseSha    = $baseSha
+    HeadSha    = $headSha
+    GovSha     = $govSha
+    ReportPath = $reportMdPath
+    ReportBody = $reportMd
+    ThreadId   = $threadId
   }
 }
 
 # ============================================================================
-# ACTION: OPENPR
+# ACTION: OPENPR / REVIEWANDOPENPR
+# Never trusts pipeline-state.json strings blindly: independently re-runs full prechecks,
+# re-validates verdict JSON against locked schema & live Git SHAs, verifies SHA256 hashes,
+# and parses .events.jsonl + .codex.log telemetry to confirm real Codex CLI PASS execution.
 # ============================================================================
-if ($Action -eq 'OpenPR') {
+if ($Action -in @('OpenPR', 'ReviewAndOpenPR')) {
+  $prePr = Test-GatePrechecks -GateId $Gate -GovRootDir $govRoot -RequireRealCodexBinary $true
+  if (-not $prePr.Ok) {
+    throw "PR CREATION BLOCKED [$($prePr.Category)]: $($prePr.Reason)"
+  }
+
+  $currentBase = $prePr.BaseSha
+  $currentHead = $prePr.HeadSha
+  $expectedGov = $prePr.GovSha
+  $branchName = (Invoke-Git @('rev-parse', '--abbrev-ref', 'HEAD')).StdOut
+  if ($branchName -eq 'main') {
+    throw 'PR CREATION BLOCKED: Cannot open PR directly from main branch.'
+  }
+
   $st = Load-PipelineState
   $gs = Ensure-GateState $st $Gate
 
-  if ($gs['execution_mode'] -ne 'REAL_CODEX_CLI') {
-    throw "PR CREATION BLOCKED: Latest verdict for Gate $Gate was NOT produced by REAL_CODEX_CLI (mode=$($gs['execution_mode']))."
-  }
-  if ($gs['outcome_category'] -ne 'MODEL_VERDICT_PASS' -or $gs['latest_verdict'] -ne 'PASS') {
-    throw "PR CREATION BLOCKED: Gate $Gate does not hold a valid PASS verdict (category=$($gs['outcome_category']), verdict=$($gs['latest_verdict']))."
-  }
+  $reportContent = ''
+  if ($null -ne $inMemoryVerifiedPass) {
+    if ($currentHead -ne $inMemoryVerifiedPass.HeadSha -or $currentBase -ne $inMemoryVerifiedPass.BaseSha) {
+      throw 'PR CREATION BLOCKED: Git state changed between review completion and PR creation.'
+    }
+    $reportContent = $inMemoryVerifiedPass.ReportBody
+  } else {
+    if ($gs['execution_mode'] -ne 'REAL_CODEX_CLI') {
+      throw "PR CREATION BLOCKED: Latest verdict for Gate $Gate was NOT produced by REAL_CODEX_CLI (mode=$($gs['execution_mode']))."
+    }
+    if ($gs['outcome_category'] -ne 'MODEL_VERDICT_PASS' -or $gs['latest_verdict'] -ne 'PASS') {
+      throw "PR CREATION BLOCKED: Gate $Gate does not hold a valid PASS verdict (category=$($gs['outcome_category']), verdict=$($gs['latest_verdict']))."
+    }
+    if ($currentHead -ne $gs['head_sha']) {
+      throw "PR CREATION BLOCKED: Current HEAD ($currentHead) differs from reviewed PASS HEAD ($($gs['head_sha'])). Re-run Review first!"
+    }
+    if ($currentBase -ne $gs['base_sha']) {
+      throw "PR CREATION BLOCKED: Remote origin/main ($currentBase) moved from reviewed base ($($gs['base_sha'])). Rebase and re-run Review first!"
+    }
 
-  $dirty = (Invoke-Git @('status', '--porcelain')).StdOut
-  if (-not [string]::IsNullOrWhiteSpace($dirty)) {
-    throw "PR CREATION BLOCKED: Working tree is dirty; refusing to push."
-  }
+    # Verify all 4 review artifacts exist and match recorded SHA256 hashes
+    $repPath = [string]$gs['latest_report_path']
+    $jsnPath = [string]$gs['latest_json_path']
+    $evtPath = [string]$gs['latest_events_path']
+    $logPath = [string]$gs['latest_log_path']
+    $hashes = $gs['artifact_hashes']
 
-  [void](Invoke-Git @('fetch', 'origin', 'main'))
-  $currentHead = (Invoke-Git @('rev-parse', 'HEAD')).StdOut
-  $currentBase = (Invoke-Git @('rev-parse', 'origin/main')).StdOut
-  $branchName = (Invoke-Git @('rev-parse', '--abbrev-ref', 'HEAD')).StdOut
+    foreach ($p in @($repPath, $jsnPath, $evtPath, $logPath)) {
+      if ([string]::IsNullOrWhiteSpace($p) -or -not (Test-Path -LiteralPath $p)) {
+        throw "PR CREATION BLOCKED: Missing mandatory review artifact '$p'."
+      }
+    }
+    if ($null -eq $hashes -or
+        (Get-FileHash -LiteralPath $repPath -Algorithm SHA256).Hash -ne $hashes['report_sha256'] -or
+        (Get-FileHash -LiteralPath $jsnPath -Algorithm SHA256).Hash -ne $hashes['verdict_sha256'] -or
+        (Get-FileHash -LiteralPath $evtPath -Algorithm SHA256).Hash -ne $hashes['events_sha256'] -or
+        (Get-FileHash -LiteralPath $logPath -Algorithm SHA256).Hash -ne $hashes['log_sha256']) {
+      throw 'PR CREATION BLOCKED: Review artifact SHA256 mismatch detected (tampered state or report file)!'
+    }
 
-  if ($branchName -eq 'main') {
-    throw "PR CREATION BLOCKED: Cannot open PR directly from main branch."
-  }
-  if ($currentHead -ne $gs['head_sha']) {
-    throw "PR CREATION BLOCKED: Current HEAD ($currentHead) differs from reviewed PASS HEAD ($($gs['head_sha'])). Re-run Review first!"
-  }
-  if ($currentBase -ne $gs['base_sha']) {
-    throw "PR CREATION BLOCKED: Remote origin/main ($currentBase) moved from reviewed base ($($gs['base_sha'])). Rebase and re-run Review first!"
-  }
-  if (-not (Test-Path -LiteralPath $gs['latest_report_path'])) {
-    throw "PR CREATION BLOCKED: Missing out-of-worktree report at $($gs['latest_report_path'])."
+    # Independently re-validate verdict JSON against locked schema + live SHAs + real Codex JSONL telemetry
+    $recheck = Test-CodexTelemetryAndVerdict `
+      -VerdictJsonPath $jsnPath `
+      -EventsJsonlPath $evtPath `
+      -CodexLogPath $logPath `
+      -SchemaPath $prePr.SchemaPath `
+      -ExpectedGate $Gate `
+      -ExpectedBaseSha $currentBase `
+      -ExpectedHeadSha $currentHead `
+      -ExpectedGovSha $expectedGov `
+      -RequireRealTelemetry $true
+
+    if (-not $recheck.Ok) {
+      throw "PR CREATION BLOCKED: Independent telemetry & verdict verification failed: $($recheck.Reason)"
+    }
+    if ($recheck.VerdictObj.verdict -ne 'PASS' -or $recheck.VerdictObj.evidence_status -ne 'SUFFICIENT') {
+      throw 'PR CREATION BLOCKED: Re-parsed verdict JSON is not a valid SUFFICIENT PASS!'
+    }
+
+    # ZERO-TRUST IN DISK STATE ALONE: Even when on-disk artifacts pass hash & telemetry checks,
+    # standalone OpenPR performs a live in-process REAL_CODEX_CLI verification via ReviewAndOpenPR
+    # so forged local files in RunnerDataDir can NEVER authorize git push or gh pr create!
+    Write-Output "Standalone OpenPR passed disk precheck; delegating to live in-process ReviewAndOpenPR so forged disk state can never authorize a PR..."
+    $pwshSelf = (Get-Process -Id $PID).Path
+    $liveArgs = @(
+      '-NoProfile',
+      '-File', $PSCommandPath,
+      '-Action', 'ReviewAndOpenPR',
+      '-Gate', $Gate,
+      '-RepoDir', $resolvedRepo,
+      '-RunnerDataDir', $resolvedRunner,
+      '-TimeoutSeconds', $TimeoutSeconds,
+      '-StubMode', 'None'
+    )
+    if ($ExternalEvidencePaths.Count -gt 0) {
+      $liveArgs += '-ExternalEvidencePaths'
+      $liveArgs += ($ExternalEvidencePaths -join ',')
+    }
+    if (-not [string]::IsNullOrWhiteSpace($PRTitle)) {
+      $liveArgs += @('-PRTitle', $PRTitle)
+    }
+    if (-not [string]::IsNullOrWhiteSpace($PRExtraNotes)) {
+      $liveArgs += @('-PRExtraNotes', $PRExtraNotes)
+    }
+    & $pwshSelf @liveArgs
+    exit $LASTEXITCODE
   }
 
   # Push candidate branch to origin
   [void](Invoke-Git @('push', '-u', 'origin', $branchName))
 
-  $reportContent = Read-Utf8File $gs['latest_report_path']
   $prBodyPath = Join-Path $reportsDir ("gate-{0}-pr-body.md" -f $Gate)
   $bodyParts = @()
   if (-not [string]::IsNullOrWhiteSpace($PRExtraNotes)) {
@@ -776,7 +1209,6 @@ if ($Action -eq 'OpenPR') {
     "Gate ${Gate}: 通過 Codex 唯讀審查候選提交 ($($currentHead.Substring(0, 7)))"
   }
 
-  # Check if open PR already exists for this branch
   $existingJson = (& gh pr list --head $branchName --base main --state open --json number,url 2>&1 | Out-String).Trim()
   $existingList = $existingJson | ConvertFrom-Json
   if (@($existingList).Count -gt 0) {
@@ -786,11 +1218,13 @@ if ($Action -eq 'OpenPR') {
     & gh pr create --base main --head $branchName --title $effectiveTitle --body-file $prBodyPath | Out-Null
   }
 
-  # Re-verify remote PR headRefOid and baseRefOid against reviewed SHAs!
   $prViewRaw = (& gh pr view $branchName --json number,url,headRefOid,baseRefOid,state 2>&1 | Out-String).Trim()
   $prMeta = $prViewRaw | ConvertFrom-Json
-  if ($prMeta.headRefOid -ne $gs['head_sha']) {
-    throw "REMOTE PR SHA MISMATCH: Remote PR headRefOid ($($prMeta.headRefOid)) != reviewed HEAD ($($gs['head_sha']))!"
+  if ($prMeta.headRefOid -ne $currentHead) {
+    throw "REMOTE PR SHA MISMATCH: Remote PR headRefOid ($($prMeta.headRefOid)) != reviewed HEAD ($currentHead)!"
+  }
+  if ($prMeta.baseRefOid -ne $currentBase) {
+    throw "REMOTE PR BASE MISMATCH: Remote PR baseRefOid ($($prMeta.baseRefOid)) != reviewed BASE ($currentBase)!"
   }
 
   $gs['pr_number'] = $prMeta.number
@@ -799,7 +1233,7 @@ if ($Action -eq 'OpenPR') {
   $gs['pr_base_sha'] = $prMeta.baseRefOid
   Save-PipelineState $st
 
-  Write-Output "PR_READY: #$($prMeta.number) $($prMeta.url) (verified remote headRefOid=$($prMeta.headRefOid))"
+  Write-Output "PR_READY: #$($prMeta.number) $($prMeta.url) (verified remote headRefOid=$($prMeta.headRefOid), baseRefOid=$($prMeta.baseRefOid))"
   exit 0
 }
 
