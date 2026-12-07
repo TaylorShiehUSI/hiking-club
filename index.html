@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>登山聯誼會｜活動報名與即時對帳看板</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    body {
+      background-color: #F4F7F5;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .line-green { background-color: #06C755; }
+    .line-green:hover { background-color: #05b34c; }
+    .tab-active {
+      background-color: #065F46;
+      color: #FFFFFF;
+      box-shadow: 0 2px 8px rgba(6, 95, 70, 0.22);
+    }
+    .tab-inactive {
+      color: #475569;
+    }
+    .skeleton {
+      background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+  </style>
+</head>
+<body class="min-h-screen text-slate-800 pb-16">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-30 px-4 py-3 shadow-sm">
+    <div class="max-w-xl mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-800 text-white flex items-center justify-center text-lg shadow-sm">⛰️</div>
+        <div>
+          <div id="nav-org" class="text-[11px] font-semibold text-emerald-700 tracking-wide">山嵐登山聯誼會｜月例會</div>
+          <div id="nav-title" class="text-sm font-bold text-slate-800">雲嘉五連峰縱走</div>
+        </div>
+      </div>
+      <div id="conn-pill" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">
+        <span id="conn-dot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+        <span id="conn-text">展示模式</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-xl mx-auto px-4 mt-4 space-y-4">
+
+    <!-- 互動展示模式切換器（當尚未填入正式 GAS_EXEC_URL 時自動顯示，方便向幹部現場 Demo） -->
+    <section id="demo-switcher" class="hidden bg-amber-50/90 border border-amber-200 rounded-2xl p-3.5 shadow-sm">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+          <span>🧪</span> 互動展示沙盒（切換不同團員視角體驗）
+        </span>
+        <button type="button" onclick="resetDemoData()" class="text-[11px] text-amber-700 underline hover:text-amber-900">
+          重置範例名單
+        </button>
+      </div>
+      <div class="grid grid-cols-3 gap-1.5 text-xs">
+        <button type="button" onclick="switchDemoRole('bound_member')" id="role-btn-bound_member"
+          class="py-1.5 px-2 rounded-xl font-semibold border transition">
+          👋 已綁定會員
+        </button>
+        <button type="button" onclick="switchDemoRole('unbound_member')" id="role-btn-unbound_member"
+          class="py-1.5 px-2 rounded-xl font-semibold border transition">
+          🔗 首次綁定會員
+        </button>
+        <button type="button" onclick="switchDemoRole('guest')" id="role-btn-guest"
+          class="py-1.5 px-2 rounded-xl font-semibold border transition">
+          🎒 非會員訪客
+        </button>
+      </div>
+    </section>
+
+    <!-- 活動主視覺與路線重點卡（由試算表 Activities 分頁動態驅動） -->
+    <section class="bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-800 text-white rounded-2xl p-5 shadow-md relative overflow-hidden">
+      <svg class="absolute right-0 bottom-0 w-48 h-28 opacity-10 pointer-events-none" viewBox="0 0 240 120" fill="currentColor">
+        <path d="M0 120 L65 38 L112 88 L168 18 L240 120 Z"/>
+      </svg>
+
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <span id="hero-session" class="px-2.5 py-0.5 rounded-full text-xs bg-white/15 border border-white/20 font-medium">
+          12月例會｜新手友善
+        </span>
+        <span id="hero-status-pill" class="px-2.5 py-0.5 rounded-full text-xs bg-emerald-400/20 text-emerald-100 border border-emerald-300/30 font-medium">
+          報名開放中
+        </span>
+      </div>
+
+      <h1 id="hero-title" class="text-2xl font-extrabold tracking-tight mb-1">雲嘉五連峰 ⛰️</h1>
+      <p id="hero-route" class="text-xs text-emerald-100 leading-relaxed mb-3">
+        太平山 → 梨子腳山 → 馬鞍山 → 二尖山 → 大尖山（全長約 10～12 km、約 5～7 小時，下山逛太平老街）
+      </p>
+
+      <!-- 關鍵資訊條 -->
+      <div class="space-y-1.5 text-xs bg-black/20 rounded-xl p-3 backdrop-blur-sm border border-white/10">
+        <div class="flex items-start gap-2">
+          <span class="shrink-0">📅</span>
+          <div><span class="text-emerald-200">日期發車：</span><span id="info-datetime" class="font-semibold">2026/12/27（日）07:30 準時發車</span></div>
+        </div>
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-start gap-2">
+            <span class="shrink-0">📍</span>
+            <div><span class="text-emerald-200">集合上車：</span><span id="info-location" class="font-semibold">永春路 & 永春東路口（廣兼停12）</span></div>
+          </div>
+          <a id="info-map-link" href="https://www.google.com/maps/search/?api=1&query=%E5%BB%A3%E5%85%BC%E5%81%9C12" target="_blank" rel="noopener"
+            class="shrink-0 px-2 py-0.5 rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-semibold transition">
+            導航 ↗
+          </a>
+        </div>
+        <div class="flex items-start gap-2">
+          <span class="shrink-0">🍱</span>
+          <div><span class="text-emerald-200">交通餐食：</span><span id="info-meals">大巴接送（三元宮起登），含早餐、午飯糰（葷/素）、回程餐廳晚餐</span></div>
+        </div>
+        <div class="flex items-start gap-2">
+          <span class="shrink-0">💊</span>
+          <div id="info-notice" class="text-amber-200 font-medium">上山經「梅山 36 灣」，易暈車者請提前準備暈車藥；活動前 5 天截止退費（可找會員替補）。</div>
+        </div>
+      </div>
+
+      <!-- 名額進度與費用小卡 -->
+      <div class="mt-4">
+        <div class="flex items-center justify-between text-xs mb-1.5">
+          <span class="text-emerald-100 font-medium">正取名額進度</span>
+          <span id="quota-summary" class="font-bold text-white">正取 0 / 40 名｜候補 0 名</span>
+        </div>
+        <div class="w-full h-2 bg-black/25 rounded-full overflow-hidden">
+          <div id="quota-bar" class="h-full bg-amber-300 rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5 mt-3.5 text-center">
+        <div class="bg-white/10 rounded-xl p-2.5 border border-white/10">
+          <div class="text-[11px] text-emerald-100">會員費用（晚餐會費支應）</div>
+          <div class="text-lg font-extrabold">NT$<span id="price-member">500</span></div>
+        </div>
+        <div class="bg-white/10 rounded-xl p-2.5 border border-white/10">
+          <div class="text-[11px] text-emerald-100">非會員親友（含餐廳晚餐）</div>
+          <div class="text-lg font-extrabold">NT$<span id="price-guest">1,100</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LINE 身份識別狀態卡 -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div id="user-avatar-box" class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center text-sm border border-emerald-200">
+          山
+        </div>
+        <div>
+          <div id="user-verify-label" class="text-[11px] text-slate-400">LINE LIFF 身分識別</div>
+          <div id="user-display-name" class="text-sm font-bold text-slate-800">讀取中...</div>
+        </div>
+      </div>
+      <span id="user-member-badge" class="text-xs px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+        檢查中
+      </span>
+    </section>
+
+    <!-- 主功能切換頁籤：報名 / 即時名單與查帳 -->
+    <nav class="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-2 gap-1.5 text-sm font-bold">
+      <button type="button" id="tab-btn-register" onclick="switchMainTab('register')" class="py-2.5 rounded-xl transition tab-active">
+        📝 線上報名 / 攜伴
+      </button>
+      <button type="button" id="tab-btn-roster" onclick="switchMainTab('roster')" class="py-2.5 rounded-xl transition tab-inactive">
+        🔍 名單與對帳 (<span id="tab-roster-count">0</span>)
+      </button>
+    </nav>
+
+    <!-- 回饋訊息提示框 -->
+    <div id="toast-box" class="hidden rounded-2xl p-4 text-xs font-medium border shadow-sm"></div>
+
+    <!-- ==================== 頁籤 1：智慧報名與攜伴 ==================== -->
+    <section id="panel-register" class="space-y-4">
+
+      <!-- 首次綁定會員名冊小卡（僅當 LINE 尚未綁定會員且選擇驗證會員時顯示） -->
+      <div id="bind-member-card" class="hidden bg-white border border-emerald-200 rounded-2xl p-5 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-emerald-900 flex items-center gap-1.5">
+            <span>🔗</span> 首次會員身分快速綁定
+          </h2>
+          <span class="text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">只需驗證一次</span>
+        </div>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          系統尚未綁定您的 LINE 帳號。若您是本屆會員，請輸入名冊登記之<strong>姓名與手機號碼</strong>，綁定後系統將自動帶出會員優惠價（NT$500）與旅平險投保資料，往後例會皆免重填！
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input type="text" id="bind-name" placeholder="會員真實姓名（例：林志豪）"
+            class="w-full text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600">
+          <input type="tel" id="bind-phone" placeholder="登記手機（例：0912345678）"
+            class="w-full text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600">
+        </div>
+        <button type="button" onclick="handleBindMember()"
+          class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition shadow-sm">
+          核對會員名冊並永久綁定 LINE
+        </button>
+      </div>
+
+      <!-- 主報名表單卡 -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+            <span>🥾</span> 參加者報名資料
+          </h2>
+          <span id="form-quota-hint" class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">
+            正取名額開放中
+          </span>
+        </div>
+
+        <div id="closed-banner" class="hidden mb-4 p-3 rounded-xl text-xs bg-rose-50 text-rose-800 border border-rose-200 font-medium">
+          ⚠️ 本場次登山活動目前已截止報名，如需候補或替補請聯繫總幹事。
+        </div>
+
+        <form id="hiking-reg-form" onsubmit="handleSubmitRegistration(event)" class="space-y-4">
+          <!-- 本人區塊 -->
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700">主報名人（本人）</span>
+              <span id="self-price-tag" class="text-xs font-bold text-emerald-700">會員價 NT$500</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">參加者姓名 <span class="text-rose-500">*</span></label>
+                <input type="text" id="self-name" required maxlength="20" placeholder="請輸入真實姓名"
+                  class="w-full text-sm px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 read-only:bg-slate-100 read-only:text-slate-600">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">早午飯糰餐飲 <span class="text-rose-500">*</span></label>
+                <div class="grid grid-cols-2 gap-2">
+                  <label class="cursor-pointer">
+                    <input type="radio" name="self-meal" value="葷" checked class="peer sr-only">
+                    <div class="text-center text-xs font-bold py-2.5 rounded-xl border border-slate-200 bg-white peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 transition">
+                      🍙 葷食
+                    </div>
+                  </label>
+                  <label class="cursor-pointer">
+                    <input type="radio" name="self-meal" value="素" class="peer sr-only">
+                    <div class="text-center text-xs font-bold py-2.5 rounded-xl border border-slate-200 bg-white peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 transition">
+                      🥬 素食
+                    </div>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- 若已綁定會員，顯示綠色免填保險提示；若為非會員，展開私密保險欄位 -->
+            <div id="self-bound-insurance-tip" class="text-[11px] text-emerald-700 bg-emerald-50/80 border border-emerald-200/70 rounded-lg px-3 py-2 flex items-center gap-1.5">
+              <span>🔒</span> 旅平險資料已由私密會員名冊自動關聯，無需重複填寫個資。
+            </div>
+
+            <div id="self-guest-insurance-fields" class="hidden pt-2 border-t border-slate-200 space-y-2.5">
+              <div class="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
+                <span>🔒</span> 旅平險投保資料（直送私密試算表，公開名單絕不顯示）
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input type="tel" id="self-phone" placeholder="聯絡手機（必填）" maxlength="15"
+                  class="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                <input type="text" id="self-idnum" placeholder="身分證字號 / 護照號碼（投保用）" maxlength="12"
+                  class="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                <input type="date" id="self-birth" title="出生年月日"
+                  class="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                <input type="text" id="self-emergency" placeholder="緊急聯絡人與電話（選填）" maxlength="30"
+                  class="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+              </div>
+            </div>
+          </div>
+
+          <!-- 同行親友（非會員攜伴）動態區塊 -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700">同行親友攜伴（選填，最多 3 位）</span>
+              <button type="button" onclick="addCompanionRow()" id="btn-add-companion"
+                class="text-xs font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-xl border border-emerald-200 transition">
+                ＋ 新增同行親友
+              </button>
+            </div>
+            <div id="companions-container" class="space-y-2.5"></div>
+          </div>
+
+          <!-- 備註 -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">選填備註（共乘需求 / 素食細節 / 替補說明）</label>
+            <input type="text" id="reg-note" maxlength="60" placeholder="僅填寫適合幹部查閱之事項"
+              class="w-full text-sm px-3.5 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600">
+          </div>
+
+          <!-- 應繳總額試算與匯款說明 -->
+          <div class="p-4 rounded-xl bg-emerald-900 text-white space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs text-emerald-200">本筆報名人數與應繳總額</span>
+              <span class="text-lg font-extrabold">共 <span id="calc-headcount">1</span> 位｜NT$<span id="calc-total">500</span></span>
+            </div>
+            <div class="text-[11px] text-emerald-100/90 leading-relaxed pt-1.5 border-t border-white/15 flex items-center justify-between gap-2">
+              <span id="bank-info-text">轉帳帳號：013 國泰世華（範例）000-00-000000-0｜請備註姓名，繳費完成才算報名成功</span>
+              <button type="button" onclick="copyBankAccount()"
+                class="shrink-0 px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-bold transition">
+                複製帳號
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="btn-submit-reg"
+            class="w-full py-3.5 rounded-xl line-green text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2">
+            <span>✅ 送出報名並領取匯款資訊卡</span>
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== 頁籤 2：即時名單、回報末五碼與統計明細 ==================== -->
+    <section id="panel-roster" class="hidden space-y-4">
+
+      <!-- 本人報名狀態與一鍵回報末五碼專屬卡 -->
+      <div id="my-order-card" class="hidden bg-white border-2 border-emerald-600 rounded-2xl p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+            <span>🙋</span> 您的本場報名與繳費狀態
+          </div>
+          <span id="my-order-status-pill" class="text-xs px-2.5 py-0.5 rounded-full font-bold">未繳</span>
+        </div>
+        <div id="my-order-summary" class="text-xs text-slate-600"></div>
+
+        <!-- 回報匯款末五碼輸入列 -->
+        <div id="report-five-box" class="pt-2 border-t border-slate-100 space-y-2">
+          <label class="block text-xs font-semibold text-slate-700">轉帳完成後，請填寫帳號末五碼加速總幹事對帳：</label>
+          <div class="flex gap-2">
+            <input type="text" id="input-last5" maxlength="5" pattern="[0-9A-Za-z]{4,5}" placeholder="輸入末五碼（或 LINE Pay）"
+              class="flex-1 text-sm px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600">
+            <button type="button" onclick="handleReportLast5()"
+              class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition">
+              送出對帳
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 即時名單卡片（延續 imc-check 清爽透明設計，並去除敏感個資） -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-sm font-bold text-slate-800">📋 即時報名與繳費名冊</h2>
+            <p id="roster-subtitle" class="text-[11px] text-slate-500 mt-0.5">正取與候補即時更新（已隱藏身分證與電話個資）</p>
+          </div>
+          <button type="button" onclick="refreshAllData()" id="btn-refresh"
+            class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+            🔄 重新整理
+          </button>
+        </div>
+
+        <div class="overflow-x-auto -mx-2 px-2">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500">
+                <th class="py-2 pr-2 font-semibold">序號</th>
+                <th class="py-2 px-2 font-semibold">姓名</th>
+                <th class="py-2 px-2 font-semibold">身分</th>
+                <th class="py-2 px-2 font-semibold">餐飲</th>
+                <th class="py-2 px-2 font-semibold">報名時間</th>
+                <th class="py-2 pl-2 font-semibold text-right">繳費狀態</th>
+              </tr>
+            </thead>
+            <tbody id="roster-tbody" class="divide-y divide-slate-100">
+              <tr><td colspan="6" class="py-8 text-center text-slate-400">正在讀取最新名單...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 即時財務與餐飲統計明細（總幹事與社友皆可一眼掌握） -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-800">📊 即時統計明細</h3>
+          <span id="stats-updated-at" class="text-[11px] text-slate-400">更新時間 --:--</span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+            <div class="text-[11px] text-slate-500">正取有效人數</div>
+            <div class="text-base font-extrabold text-slate-800"><span id="st-confirmed">0</span> <span class="text-xs font-normal text-slate-500">/ <span id="st-max">40</span></span></div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+            <div class="text-[11px] text-slate-500">飯糰葷 / 素</div>
+            <div class="text-base font-extrabold text-slate-800">葷 <span id="st-meat">0</span>｜素 <span id="st-veg">0</span></div>
+          </div>
+          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200/70">
+            <div class="text-[11px] text-emerald-700">已收總額</div>
+            <div class="text-base font-extrabold text-emerald-800">NT$<span id="st-paid-amt">0</span></div>
+          </div>
+          <div class="p-3 rounded-xl bg-amber-50 border border-amber-200/70">
+            <div class="text-[11px] text-amber-800">待收總額</div>
+            <div class="text-base font-extrabold text-amber-900">NT$<span id="st-unpaid-amt">0</span></div>
+          </div>
+        </div>
+
+        <div class="text-xs text-slate-600 bg-slate-50 rounded-xl p-3.5 border border-slate-200/70 space-y-1.5 leading-relaxed">
+          <div>• <strong>身分組成：</strong>會員 <span id="st-member-cnt">0</span> 人（NT$500）＋ 非會員親友 <span id="st-guest-cnt">0</span> 人（NT$1,100），應收合計 <strong>NT$<span id="st-total-amt">0</span></strong></div>
+          <div>• <strong>對帳進度：</strong>✅ 已繳 <span id="st-paid-cnt">0</span> 人 ｜ 🟡 對帳中 <span id="st-checking-cnt">0</span> 人 ｜ ⏳ 未繳 <span id="st-unpaid-cnt">0</span> 人 ｜ 候補 <span id="st-waitlist-cnt">0</span> 人</div>
+          <div id="st-unpaid-names" class="text-slate-500">• <strong>未繳／待核對名單：</strong>無</div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="text-center text-[11px] text-slate-400 pt-2 space-y-1">
+      <div>🔒 旅平險個資與匯款末五碼受私密試算表保護，公開頁面僅顯示去識別化報名狀態</div>
+      <div>Powered by LINE LIFF × Google Apps Script × GitHub Pages（NT$0 雲端架構）</div>
+    </footer>
+  </main>
+
+  <script>
+    // ============================================================================
+    // 1. 系統連線設定（部署正式環境時填入下方兩個參數，未填時自動啟用互動展示沙盒）
+    // ============================================================================
+    const APP_CONFIG = {
+      LIFF_ID: "",        // 例："2006xxxxxx-xxxxxxxx"（LINE Login Channel 之 LIFF ID，需開 openid scope）
+      GAS_EXEC_URL: "",   // 例："https://script.google.com/macros/s/AKfycb.../exec"
+      MAX_COMPANIONS: 3
+    };
+
+    const IS_LIVE_MODE = Boolean(APP_CONFIG.GAS_EXEC_URL);
+
+    // ============================================================================
+    // 2. 預設活動與互動展示沙盒資料（雲嘉五連峰 40 人團範本）
+    // ============================================================================
+    const DEFAULT_ACTIVITY = {
+      activity_id: "20261227-yunjia",
+      org_name: "山嵐登山聯誼會｜12月例會",
+      name: "雲嘉五連峰 ⛰️",
+      session_badge: "12月例會｜適合新手",
+      status: "Open",
+      event_datetime: "2026/12/27（日）早上 07:30 準時發車",
+      location: "永春路 & 永春東路口（導航搜「廣兼停12」）",
+      map_url: "https://www.google.com/maps/search/?api=1&query=%E5%BB%A3%E5%85%BC%E5%81%9C12",
+      route_desc: "太平山 → 梨子腳山 → 馬鞍山 → 二尖山 → 大尖山，全長約 10～12 公里、約 5～7 小時，下山可逛太平老街",
+      meals_desc: "大巴接送（梅山三元宮起登），提供早餐、午吃飯糰（可選葷素），回程餐廳晚餐",
+      notice: "上山經「梅山 36 灣」，易暈車者請提前備妥暈車藥；活動前 5 天恕不取消退費（可自行找會員替補）。",
+      max_people: 40,
+      member_price: 500,
+      guest_price: 1100,
+      bank_account_copy: "260500000000",
+      bank_info_display: "013 國泰世華（範例分行）2605-00-000000-0｜備註姓名，繳費才算完成報名"
+    };
+
+    const DEMO_ROLES = {
+      bound_member: {
+        sub: "U_DEMO_MEMBER_01",
+        displayName: "陳Ｏ雅（LINE）",
+        isBoundMember: true,
+        memberName: "陳淑雅",
+        defaultMeal: "葷"
+      },
+      unbound_member: {
+        sub: "U_DEMO_NEW_02",
+        displayName: "林志豪（LINE）",
+        isBoundMember: false,
+        memberName: "",
+        defaultMeal: "葷"
+      },
+      guest: {
+        sub: "U_DEMO_GUEST_03",
+        displayName: "王小明（山友訪客）",
+        isBoundMember: false,
+        memberName: "",
+        defaultMeal: "素"
+      }
+    };
+
+    const DEMO_MEMBERS_DB = [
+      { name: "林志豪", phone: "0912345678", meal: "葷" },
+      { name: "張雅婷", phone: "0922333444", meal: "素" }
+    ];
+
+    const INITIAL_DEMO_ROSTER = [
+      { seq: 1, name: "彭Ｏ菁", role: "會員", meal: "葷", fee: 500, time: "12/05 09:12", payStatus: "已繳", ownerSub: "U_SEED_1" },
+      { seq: 2, name: "高Ｏ華", role: "會員", meal: "素", fee: 500, time: "12/05 09:15", payStatus: "已繳", ownerSub: "U_SEED_2" },
+      { seq: 3, name: "劉Ｏ棠", role: "會員", meal: "葷", fee: 500, time: "12/05 09:18", payStatus: "已繳", ownerSub: "U_SEED_3" },
+      { seq: 4, name: "莊Ｏ真", role: "會員", meal: "葷", fee: 500, time: "12/05 09:20", payStatus: "已繳", ownerSub: "U_SEED_4" },
+      { seq: 5, name: "王Ｏ仁", role: "會員", meal: "葷", fee: 500, time: "12/05 10:05", payStatus: "對帳中", ownerSub: "U_SEED_5", last5: "68412" },
+      { seq: 6, name: "王Ｏ仁親友-李Ｏ樺", role: "非會員", meal: "素", fee: 1100, time: "12/05 10:05", payStatus: "對帳中", ownerSub: "U_SEED_5", last5: "68412" },
+      { seq: 7, name: "周Ｏ宏", role: "會員", meal: "葷", fee: 500, time: "12/06 14:32", payStatus: "未繳", ownerSub: "U_SEED_6" }
+    ];
+
+    // 執行期狀態
+    let state = {
+      activity: { ...DEFAULT_ACTIVITY },
+      idToken: "",
+      currentUser: { ...DEMO_ROLES.bound_member },
+      demoRoleKey: "bound_member",
+      participants: [],
+      companionsCount: 0
+    };
+
+    // ============================================================================
+    // 3. 初始化流程
+    // ============================================================================
+    window.addEventListener("DOMContentLoaded", async () => {
+      if (IS_LIVE_MODE) {
+        await initLiveMode();
+      } else {
+        initDemoMode();
+      }
+    });
+
+    function initDemoMode() {
+      document.getElementById("demo-switcher").classList.remove("hidden");
+      setConnBadge("amber", "展示沙盒模式");
+      const saved = localStorage.getItem("hiking_club_demo_roster_v1");
+      state.participants = saved ? JSON.parse(saved) : [...INITIAL_DEMO_ROSTER];
+      switchDemoRole("bound_member");
+    }
+
+    async function initLiveMode() {
+      setConnBadge("amber", "LINE 驗證連線中");
+      try {
+        if (APP_CONFIG.LIFF_ID) {
+          await liff.init({ liffId: APP_CONFIG.LIFF_ID });
+          if (!liff.isLoggedIn()) {
+            liff.login();
+            return;
+          }
+          state.idToken = liff.getIDToken() || "";
+          const profile = await liff.getProfile();
+          state.currentUser.displayName = profile.displayName || "LINE 山友";
+        }
+        await refreshAllData();
+        setConnBadge("emerald", "雲端試算表即時連線");
+      } catch (err) {
+        console.error(err);
+        setConnBadge("rose", "連線異常");
+        showToast("rose", "初始化連線失敗：" + (err.message || "請稍後重試"));
+      }
+    }
+
+    function setConnBadge(color, text) {
+      const pill = document.getElementById("conn-pill");
+      const dot = document.getElementById("conn-dot");
+      const label = document.getElementById("conn-text");
+      const styles = {
+        amber: ["bg-amber-50 text-amber-700 border-amber-200", "bg-amber-500"],
+        emerald: ["bg-emerald-50 text-emerald-700 border-emerald-200", "bg-emerald-500"],
+        rose: ["bg-rose-50 text-rose-700 border-rose-200", "bg-rose-500"]
+      };
+      const [pillCls, dotCls] = styles[color] || styles.amber;
+      pill.className = `flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${pillCls}`;
+      dot.className = `w-2 h-2 rounded-full ${dotCls}`;
+      label.textContent = text;
+    }
+
+    // ============================================================================
+    // 4. GAS 通訊核心（採用 Content-Type: text/plain 免除 CORS Preflight 並直接拿 JSON）
+    // ============================================================================
+    async function callGasApi(payload) {
+      const res = await fetch(APP_CONFIG.GAS_EXEC_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          ...payload,
+          id_token: state.idToken,
+          activity_id: state.activity.activity_id
+        })
+      });
+      return await res.json();
+    }
+
+    async function refreshAllData() {
+      if (!IS_LIVE_MODE) {
+        renderAll();
+        return;
+      }
+      const btn = document.getElementById("btn-refresh");
+      btn.disabled = true;
+      btn.textContent = "讀取中...";
+      try {
+        const data = await callGasApi({ action: "init_data" });
+        if (data.status !== "success") throw new Error(data.message || "讀取失敗");
+        state.activity = { ...DEFAULT_ACTIVITY, ...data.activity };
+        state.participants = data.participants || [];
+        if (data.member_info) {
+          state.currentUser.isBoundMember = Boolean(data.member_info.is_member);
+          state.currentUser.memberName = data.member_info.name || "";
+          state.currentUser.defaultMeal = data.member_info.default_meal || "葷";
+          state.currentUser.sub = data.member_info.sub || "";
+        }
+        renderAll();
+      } catch (err) {
+        showToast("rose", "讀取最新名單失敗：" + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔄 重新整理";
+      }
+    }
+
+    // ============================================================================
+    // 5. 畫面渲染邏輯
+    // ============================================================================
+    function renderAll() {
+      const act = state.activity;
+      document.getElementById("nav-org").textContent = act.org_name;
+      document.getElementById("nav-title").textContent = act.name;
+      document.getElementById("hero-session").textContent = act.session_badge;
+      document.getElementById("hero-title").textContent = act.name;
+      document.getElementById("hero-route").textContent = act.route_desc;
+      document.getElementById("info-datetime").textContent = act.event_datetime;
+      document.getElementById("info-location").textContent = act.location;
+      document.getElementById("info-map-link").href = act.map_url;
+      document.getElementById("info-meals").textContent = act.meals_desc;
+      document.getElementById("info-notice").textContent = act.notice;
+      document.getElementById("price-member").textContent = Number(act.member_price).toLocaleString();
+      document.getElementById("price-guest").textContent = Number(act.guest_price).toLocaleString();
+      document.getElementById("bank-info-text").textContent = "轉帳帳號：" + act.bank_info_display;
+
+      // 身分卡片與表單欄位切換
+      const u = state.currentUser;
+      document.getElementById("user-display-name").textContent = u.isBoundMember
+        ? `${u.memberName}（已綁定會員）`
+        : u.displayName;
+      document.getElementById("user-avatar-box").textContent = (u.memberName || u.displayName || "山").slice(0, 1);
+
+      const memberBadge = document.getElementById("user-member-badge");
+      const selfNameInput = document.getElementById("self-name");
+      const bindCard = document.getElementById("bind-member-card");
+      const boundTip = document.getElementById("self-bound-insurance-tip");
+      const guestFields = document.getElementById("self-guest-insurance-fields");
+      const selfPriceTag = document.getElementById("self-price-tag");
+
+      if (u.isBoundMember) {
+        memberBadge.textContent = `✅ 會員價 NT$${act.member_price}`;
+        memberBadge.className = "text-xs px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold";
+        selfNameInput.value = u.memberName;
+        selfNameInput.readOnly = true;
+        bindCard.classList.add("hidden");
+        boundTip.classList.remove("hidden");
+        guestFields.classList.add("hidden");
+        selfPriceTag.textContent = `會員價 NT$${Number(act.member_price).toLocaleString()}`;
+      } else {
+        memberBadge.textContent = `非會員 / 未綁定（NT$${Number(act.guest_price).toLocaleString()}）`;
+        memberBadge.className = "text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 font-semibold";
+        selfNameInput.readOnly = false;
+        if (!selfNameInput.value || selfNameInput.value === "陳淑雅" || selfNameInput.value === "林志豪") {
+          selfNameInput.value = "";
+        }
+        // 在首次綁定角色或實際未綁定時顯示綁定入口
+        if (!IS_LIVE_MODE && state.demoRoleKey === "guest") {
+          bindCard.classList.add("hidden");
+        } else {
+          bindCard.classList.remove("hidden");
+        }
+        boundTip.classList.add("hidden");
+        guestFields.classList.remove("hidden");
+        selfPriceTag.textContent = `非會員價 NT$${Number(act.guest_price).toLocaleString()}`;
+      }
+
+      // 預設餐飲選項
+      const mealRadio = document.querySelector(`input[name="self-meal"][value="${u.defaultMeal || '葷'}"]`);
+      if (mealRadio) mealRadio.checked = true;
+
+      updateTotalCalculation();
+      renderRosterAndStats();
+    }
+
+    function renderRosterAndStats() {
+      const act = state.activity;
+      const activeList = state.participants.filter(p => p.payStatus !== "取消");
+      const confirmedList = activeList.filter(p => p.payStatus !== "候補");
+      const waitlistList = activeList.filter(p => p.payStatus === "候補");
+
+      const confirmedCnt = confirmedList.length;
+      const waitlistCnt = waitlistList.length;
+      const pct = Math.min(100, Math.round((confirmedCnt / act.max_people) * 100));
+
+      document.getElementById("quota-summary").textContent = `正取 ${confirmedCnt} / ${act.max_people} 名｜候補 ${waitlistCnt} 名`;
+      document.getElementById("quota-bar").style.width = `${pct}%`;
+      document.getElementById("tab-roster-count").textContent = activeList.length;
+
+      const formQuotaHint = document.getElementById("form-quota-hint");
+      if (act.status !== "Open") {
+        formQuotaHint.textContent = "已截止報名";
+        formQuotaHint.className = "text-xs px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-semibold";
+        document.getElementById("closed-banner").classList.remove("hidden");
+        document.getElementById("btn-submit-reg").disabled = true;
+      } else if (confirmedCnt >= act.max_people) {
+        formQuotaHint.textContent = "正取已滿・新報名列為候補";
+        formQuotaHint.className = "text-xs px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 font-semibold";
+        document.getElementById("closed-banner").classList.add("hidden");
+        document.getElementById("btn-submit-reg").disabled = false;
+      } else {
+        formQuotaHint.textContent = `尚餘 ${act.max_people - confirmedCnt} 名正取`;
+        formQuotaHint.className = "text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold";
+        document.getElementById("closed-banner").classList.add("hidden");
+        document.getElementById("btn-submit-reg").disabled = false;
+      }
+
+      // 渲染表格
+      const tbody = document.getElementById("roster-tbody");
+      if (activeList.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">目前尚無報名資料，歡迎搶頭香！</td></tr>`;
+      } else {
+        tbody.innerHTML = activeList.map((p, idx) => {
+          const isMine = p.ownerSub && p.ownerSub === state.currentUser.sub;
+          const badgeMap = {
+            "已繳": `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">✅ 已繳</span>`,
+            "對帳中": `<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-bold">🟡 對帳中</span>`,
+            "未繳": `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">未繳</span>`,
+            "候補": `<span class="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 font-bold">候補</span>`
+          };
+          return `
+            <tr class="${isMine ? 'bg-emerald-50/50' : ''}">
+              <td class="py-2.5 pr-2 font-mono text-slate-500">${idx + 1}</td>
+              <td class="py-2.5 px-2 font-bold text-slate-800">
+                ${escapeHtml(p.name)}
+                ${isMine ? '<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-700 text-white">本人/同行</span>' : ''}
+              </td>
+              <td class="py-2.5 px-2 text-slate-600">${escapeHtml(p.role)}</td>
+              <td class="py-2.5 px-2">${p.meal === '素' ? '<span class="text-emerald-700 font-semibold">素</span>' : '葷'}</td>
+              <td class="py-2.5 px-2 font-mono text-[11px] text-slate-400">${escapeHtml(p.time || '')}</td>
+              <td class="py-2.5 pl-2 text-right">${badgeMap[p.payStatus] || escapeHtml(p.payStatus)}</td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      // 本人訂單與末五碼回報卡
+      const myOrders = activeList.filter(p => p.ownerSub && p.ownerSub === state.currentUser.sub);
+      const myCard = document.getElementById("my-order-card");
+      if (myOrders.length > 0) {
+        myCard.classList.remove("hidden");
+        const myTotal = myOrders.reduce((s, p) => s + Number(p.fee || 0), 0);
+        const mainStatus = myOrders[0].payStatus;
+        const pill = document.getElementById("my-order-status-pill");
+        pill.textContent = mainStatus;
+        pill.className = mainStatus === "已繳"
+          ? "text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold"
+          : "text-xs px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold";
+        document.getElementById("my-order-summary").innerHTML =
+          `參加人員：<strong>${myOrders.map(o => escapeHtml(o.name)).join("、")}</strong>（共 ${myOrders.length} 位，應繳合計 <strong>NT$${myTotal.toLocaleString()}</strong>）` +
+          (myOrders[0].last5 ? `｜已回報末五碼：<strong>${escapeHtml(myOrders[0].last5)}</strong>` : "");
+        document.getElementById("report-five-box").classList.toggle("hidden", mainStatus === "已繳" || mainStatus === "候補");
+      } else {
+        myCard.classList.add("hidden");
+      }
+
+      // 統計明細計算（僅針對正取有效名單計算餐飲與應收款）
+      const meatCnt = confirmedList.filter(p => p.meal !== "素").length;
+      const vegCnt = confirmedList.filter(p => p.meal === "素").length;
+      const memberCnt = confirmedList.filter(p => p.role === "會員").length;
+      const guestCnt = confirmedList.filter(p => p.role !== "會員").length;
+      const totalAmt = confirmedList.reduce((s, p) => s + Number(p.fee || 0), 0);
+      const paidAmt = confirmedList.filter(p => p.payStatus === "已繳").reduce((s, p) => s + Number(p.fee || 0), 0);
+      const unpaidAmt = totalAmt - paidAmt;
+
+      const paidCnt = confirmedList.filter(p => p.payStatus === "已繳").length;
+      const checkingCnt = confirmedList.filter(p => p.payStatus === "對帳中").length;
+      const unpaidCnt = confirmedList.filter(p => p.payStatus === "未繳").length;
+      const pendingList = confirmedList.filter(p => p.payStatus !== "已繳");
+
+      document.getElementById("st-confirmed").textContent = confirmedCnt;
+      document.getElementById("st-max").textContent = act.max_people;
+      document.getElementById("st-meat").textContent = meatCnt;
+      document.getElementById("st-veg").textContent = vegCnt;
+      document.getElementById("st-paid-amt").textContent = paidAmt.toLocaleString();
+      document.getElementById("st-unpaid-amt").textContent = unpaidAmt.toLocaleString();
+      document.getElementById("st-member-cnt").textContent = memberCnt;
+      document.getElementById("st-guest-cnt").textContent = guestCnt;
+      document.getElementById("st-total-amt").textContent = totalAmt.toLocaleString();
+      document.getElementById("st-paid-cnt").textContent = paidCnt;
+      document.getElementById("st-checking-cnt").textContent = checkingCnt;
+      document.getElementById("st-unpaid-cnt").textContent = unpaidCnt;
+      document.getElementById("st-waitlist-cnt").textContent = waitlistCnt;
+
+      document.getElementById("st-unpaid-names").innerHTML = pendingList.length === 0
+        ? "• <strong>未繳／待核對名單：</strong>全員皆已繳清 🎉"
+        : "• <strong>未繳／待核對名單：</strong>" + pendingList.map(p => `${escapeHtml(p.name)}（$${p.fee}${p.payStatus === '對帳中' ? '・對帳中' : ''}）`).join("、");
+
+      const now = new Date();
+      const pad = n => String(n).padStart(2, "0");
+      document.getElementById("stats-updated-at").textContent =
+        `更新時間 ${pad(now.getMonth() + 1)}/${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    }
+
+    // ============================================================================
+    // 6. 互動操作處理（攜伴新增、會員綁定、報名送出、末五碼回報）
+    // ============================================================================
+    function switchMainTab(tab) {
+      const isReg = tab === "register";
+      document.getElementById("panel-register").classList.toggle("hidden", !isReg);
+      document.getElementById("panel-roster").classList.toggle("hidden", isReg);
+      document.getElementById("tab-btn-register").className = `py-2.5 rounded-xl transition ${isReg ? 'tab-active' : 'tab-inactive'}`;
+      document.getElementById("tab-btn-roster").className = `py-2.5 rounded-xl transition ${!isReg ? 'tab-active' : 'tab-inactive'}`;
+    }
+
+    function addCompanionRow() {
+      const container = document.getElementById("companions-container");
+      if (container.children.length >= APP_CONFIG.MAX_COMPANIONS) {
+        showToast("amber", `單筆訂單最多加報 ${APP_CONFIG.MAX_COMPANIONS} 位同行親友`);
+        return;
+      }
+      const idx = Date.now();
+      const div = document.createElement("div");
+      div.className = "companion-row p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5";
+      div.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-700">🎒 同行親友（非會員 NT$${Number(state.activity.guest_price).toLocaleString()}）</span>
+          <button type="button" onclick="this.closest('.companion-row').remove(); updateTotalCalculation();"
+            class="text-xs text-rose-600 hover:text-rose-800 font-semibold">✕ 移除</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input type="text" required placeholder="親友真實姓名 *" maxlength="20"
+            class="comp-name w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+          <select class="comp-meal w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+            <option value="葷">🍙 早午飯糰：葷食</option>
+            <option value="素">🥬 早午飯糰：素食</option>
+          </select>
+          <input type="tel" required placeholder="親友手機（旅平險必填）*" maxlength="15"
+            class="comp-phone w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+          <input type="text" required placeholder="身分證字號（旅平險必填）*" maxlength="12"
+            class="comp-idnum w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+          <input type="date" required title="親友出生年月日"
+            class="comp-birth w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600 sm:col-span-2">
+        </div>
+      `;
+      container.appendChild(div);
+      updateTotalCalculation();
+    }
+
+    function updateTotalCalculation() {
+      const act = state.activity;
+      const compCount = document.querySelectorAll(".companion-row").length;
+      const selfFee = state.currentUser.isBoundMember ? Number(act.member_price) : Number(act.guest_price);
+      const total = selfFee + compCount * Number(act.guest_price);
+      document.getElementById("calc-headcount").textContent = 1 + compCount;
+      document.getElementById("calc-total").textContent = total.toLocaleString();
+    }
+
+    async function handleBindMember() {
+      const name = document.getElementById("bind-name").value.trim();
+      const phone = document.getElementById("bind-phone").value.trim().replace(/-/g, "");
+      if (!name || !phone) {
+        showToast("amber", "請輸入會員真實姓名與登記手機號碼");
+        return;
+      }
+
+      if (IS_LIVE_MODE) {
+        try {
+          const res = await callGasApi({ action: "bind_member", name, phone });
+          if (res.status !== "success") throw new Error(res.message);
+          showToast("emerald", `🎉 綁定成功！歡迎 ${res.member_name}，已自動套用會員價與保險資料。`);
+          await refreshAllData();
+        } catch (err) {
+          showToast("rose", "會員核對失敗：" + err.message);
+        }
+        return;
+      }
+
+      // 展示沙盒核對（預設支援 林志豪 / 0912345678，或任意輸入直接體驗綁定成功）
+      const matched = DEMO_MEMBERS_DB.find(m => m.name === name && m.phone === phone) || { name, meal: "葷" };
+      state.currentUser.isBoundMember = true;
+      state.currentUser.memberName = matched.name;
+      state.currentUser.defaultMeal = matched.meal;
+      renderAll();
+      showToast("emerald", `🎉 展示綁定成功！已認出會員「${matched.name}」，往後打開連結皆自動帶入！`);
+    }
+
+    async function handleSubmitRegistration(e) {
+      e.preventDefault();
+      const selfName = document.getElementById("self-name").value.trim();
+      const selfMeal = document.querySelector('input[name="self-meal"]:checked')?.value || "葷";
+      const note = document.getElementById("reg-note").value.trim();
+
+      if (!selfName) {
+        showToast("amber", "請填寫參加者姓名");
+        return;
+      }
+
+      if (!state.currentUser.isBoundMember) {
+        const phone = document.getElementById("self-phone").value.trim();
+        const idnum = document.getElementById("self-idnum").value.trim();
+        const birth = document.getElementById("self-birth").value;
+        if (!phone || !idnum || !birth) {
+          showToast("amber", "非會員請完整填寫手機、身分證字號與出生年月日以利辦理登山旅平險");
+          return;
+        }
+      }
+
+      const companions = Array.from(document.querySelectorAll(".companion-row")).map(row => ({
+        name: row.querySelector(".comp-name").value.trim(),
+        meal: row.querySelector(".comp-meal").value,
+        phone: row.querySelector(".comp-phone").value.trim(),
+        id_number: row.querySelector(".comp-idnum").value.trim(),
+        birthday: row.querySelector(".comp-birth").value
+      }));
+
+      const btn = document.getElementById("btn-submit-reg");
+      btn.disabled = true;
+      btn.innerHTML = `<span>⏳ 正在鎖定名額並寫入中...</span>`;
+
+      try {
+        if (IS_LIVE_MODE) {
+          const payload = {
+            action: "register",
+            self: {
+              name: selfName,
+              meal: selfMeal,
+              phone: document.getElementById("self-phone").value.trim(),
+              id_number: document.getElementById("self-idnum").value.trim(),
+              birthday: document.getElementById("self-birth").value,
+              emergency: document.getElementById("self-emergency").value.trim()
+            },
+            companions,
+            note
+          };
+          const res = await callGasApi(payload);
+          if (res.status !== "success") throw new Error(res.message);
+
+          // 若在 LINE 聊天室內開啟，自動透過免費訊息觸發官方帳號 Reply API 匯款資訊卡（0 元不扣推播額度）
+          if (window.liff && liff.isInClient()) {
+            try {
+              await liff.sendMessages([{
+                type: "text",
+                text: `【已完成報名登記】${state.activity.name}｜${selfName} 共 ${1 + companions.length} 位（應繳 NT$${res.total_fee}）`
+              }]);
+            } catch (_) {}
+          }
+
+          await refreshAllData();
+          document.getElementById("companions-container").innerHTML = "";
+          switchMainTab("roster");
+          showToast("emerald", `✅ ${res.message}！請於轉帳後在下方填寫帳號末五碼。`);
+        } else {
+          // 展示沙盒寫入邏輯
+          const now = new Date();
+          const pad = n => String(n).padStart(2, "0");
+          const timeStr = `${pad(now.getMonth() + 1)}/${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+          const act = state.activity;
+
+          // 移除同一人舊報名（支援重複送出更新原列）
+          state.participants = state.participants.filter(p => p.ownerSub !== state.currentUser.sub);
+
+          const currentConfirmed = state.participants.filter(p => p.payStatus !== "取消" && p.payStatus !== "候補").length;
+          const entries = [
+            {
+              name: selfName,
+              role: state.currentUser.isBoundMember ? "會員" : "非會員",
+              meal: selfMeal,
+              fee: state.currentUser.isBoundMember ? act.member_price : act.guest_price
+            },
+            ...companions.map(c => ({
+              name: `${selfName}親友-${c.name}`,
+              role: "非會員",
+              meal: c.meal,
+              fee: act.guest_price
+            }))
+          ];
+
+          entries.forEach((item, idx) => {
+            const isWaitlist = (currentConfirmed + idx) >= act.max_people;
+            state.participants.push({
+              seq: state.participants.length + 1,
+              name: item.name,
+              role: item.role,
+              meal: item.meal,
+              fee: item.fee,
+              time: timeStr,
+              payStatus: isWaitlist ? "候補" : "未繳",
+              ownerSub: state.currentUser.sub
+            });
+          });
+
+          localStorage.setItem("hiking_club_demo_roster_v1", JSON.stringify(state.participants));
+          document.getElementById("companions-container").innerHTML = "";
+          renderAll();
+          switchMainTab("roster");
+          showToast("emerald", `✅ 報名登記成功（共 ${entries.length} 位）！已切換至名單頁，您可體驗下方「填寫匯款末五碼」功能。`);
+        }
+      } catch (err) {
+        showToast("rose", "送出失敗：" + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<span>✅ 送出報名並領取匯款資訊卡</span>`;
+      }
+    }
+
+    async function handleReportLast5() {
+      const last5 = document.getElementById("input-last5").value.trim();
+      if (!last5) {
+        showToast("amber", "請輸入轉帳帳號末五碼（若用 LINE Pay 請填 LINEPay）");
+        return;
+      }
+
+      if (IS_LIVE_MODE) {
+        try {
+          const res = await callGasApi({ action: "report_payment", last5 });
+          if (res.status !== "success") throw new Error(res.message);
+          if (window.liff && liff.isInClient()) {
+            try {
+              await liff.sendMessages([{ type: "text", text: `【回報匯款末五碼】${last5}` }]);
+            } catch (_) {}
+          }
+          await refreshAllData();
+          showToast("emerald", "🟡 已送出末五碼！狀態已更新為「對帳中」，總幹事核對後將以 LINE 自動通知您。");
+        } catch (err) {
+          showToast("rose", "回報失敗：" + err.message);
+        }
+        return;
+      }
+
+      // 展示沙盒更新
+      state.participants = state.participants.map(p =>
+        p.ownerSub === state.currentUser.sub && p.payStatus === "未繳"
+          ? { ...p, payStatus: "對帳中", last5 }
+          : p
+      );
+      localStorage.setItem("hiking_club_demo_roster_v1", JSON.stringify(state.participants));
+      renderAll();
+      showToast("emerald", `🟡 已收到末五碼「${last5}」！狀態已變為「對帳中」；待總幹事於試算表下拉選「已繳」，LINE 將自動推播收款通知給您。`);
+    }
+
+    // ============================================================================
+    // 7. 展示沙盒輔助工具
+    // ============================================================================
+    function switchDemoRole(roleKey) {
+      state.demoRoleKey = roleKey;
+      state.currentUser = { ...DEMO_ROLES[roleKey] };
+      ["bound_member", "unbound_member", "guest"].forEach(k => {
+        const btn = document.getElementById(`role-btn-${k}`);
+        btn.className = k === roleKey
+          ? "py-1.5 px-2 rounded-xl font-bold border border-amber-600 bg-amber-600 text-white transition"
+          : "py-1.5 px-2 rounded-xl font-semibold border border-amber-300 bg-white text-amber-900 hover:bg-amber-100 transition";
+      });
+      document.getElementById("companions-container").innerHTML = "";
+      renderAll();
+    }
+
+    function resetDemoData() {
+      localStorage.removeItem("hiking_club_demo_roster_v1");
+      state.participants = [...INITIAL_DEMO_ROSTER];
+      switchDemoRole("bound_member");
+      showToast("emerald", "已重置為預設雲嘉五連峰範例名單");
+    }
+
+    function copyBankAccount() {
+      navigator.clipboard?.writeText(state.activity.bank_account_copy);
+      showToast("emerald", `📋 已複製匯款帳號：${state.activity.bank_account_copy}`);
+    }
+
+    function showToast(color, msg) {
+      const box = document.getElementById("toast-box");
+      const map = {
+        emerald: "bg-emerald-50 border-emerald-200 text-emerald-900",
+        amber: "bg-amber-50 border-amber-200 text-amber-900",
+        rose: "bg-rose-50 border-rose-200 text-rose-900"
+      };
+      box.className = `rounded-2xl p-4 text-xs font-semibold border shadow-sm ${map[color] || map.emerald}`;
+      box.textContent = msg;
+      box.classList.remove("hidden");
+      setTimeout(() => box.classList.add("hidden"), 6000);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+  </script>
+</body>
+</html>
