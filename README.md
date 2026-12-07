@@ -1,7 +1,7 @@
 # 登山社活動網頁與 LINE 報名對帳系統（Hiking Club）
 
-> **目前專案狀態：Gate 0（審查治理與續跑流程建立中）**
-> 本儲存庫採用 **Antigravity（執行開發）× Codex CLI（獨立唯讀審查）× PM（PR 簽核合併）** 之 Stage-Gate 關卡制推進。**Gate 1 至 Gate 7 目前均為「待實作／未驗收」狀態**，尚未建立或部署正式生產環境。
+> **目前專案狀態：Gate 1（需求、範圍與可查驗完成條件審查中）**
+> 本儲存庫採用 **Antigravity（執行開發）× Codex CLI（獨立唯讀審查）× PM（PR 簽核合併）** 之 Stage-Gate 關卡制推進。Gate 0（審查治理流程）已合併；**Gate 1 審查中，Gate 2 至 Gate 7 目前均為「待實作／未驗收」狀態**，尚未建立或部署正式生產環境。
 
 ---
 
@@ -9,8 +9,8 @@
 
 | 關卡 | 交付標的 | 目前狀態 | 備註 |
 | :--- | :--- | :---: | :--- |
-| **Gate 0** | `AGENTS.md`、`scripts/review-gate.ps1`、裁決 JSON Schema、演練紀錄 | 🔄 審查中 | 建立唯讀審查、退件重審與跨工作階段續跑機制 |
-| **Gate 1** | `docs/01-requirements.md`（需求、範圍與可查驗完成條件） | ⏳ 待實作 | 須待 Gate 0 合併至 `main` 後啟動 |
+| **Gate 0** | `AGENTS.md`、`scripts/review-gate.ps1`、裁決 JSON Schema、演練紀錄 | ✅ 已合併 | PR #1 已合併入 `main`（`6c0efbb`） |
+| **Gate 1** | `docs/01-requirements.md`（需求、範圍與可查驗完成條件） | 🔄 審查中 | 定義山友與幹部核心需求、本版範圍與正反向驗收條件 |
 | **Gate 2** | `docs/02-definitions.md`（名詞、角色、狀態與允許轉移） | ⏳ 待實作 | 須待 Gate 1 合併至 `main` 後啟動 |
 | **Gate 3** | `docs/03-architecture.md`（最小架構與本版範圍） | ⏳ 待實作 | 須待 Gate 2 合併至 `main` 後啟動 |
 | **Gate 4** | `docs/04-modules.md`（前端、GAS 與試算表各分頁職責） | ⏳ 待實作 | 須待 Gate 3 合併至 `main` 後啟動 |
