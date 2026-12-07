@@ -136,6 +136,7 @@ $resolvedRepo = (Resolve-Path -LiteralPath $RepoDir).Path.TrimEnd('\')
 New-Item -ItemType Directory -Force -Path $RunnerDataDir | Out-Null
 $resolvedRunner = (Resolve-Path -LiteralPath $RunnerDataDir).Path.TrimEnd('\')
 $thisScriptPath = (Resolve-Path -LiteralPath $PSCommandPath).Path
+$launcherBinRoot = (Resolve-Path -LiteralPath $PSScriptRoot).Path.TrimEnd('\')
 
 if ($resolvedRunner.StartsWith($resolvedRepo, [System.StringComparison]::OrdinalIgnoreCase)) {
   throw "TRUSTED LAUNCHER VIOLATION: RunnerDataDir ($resolvedRunner) must reside OUTSIDE RepoDir ($resolvedRepo)."
@@ -212,14 +213,27 @@ if ($Gate -eq '00') {
       if (Test-Path -LiteralPath $tmp0) { Remove-Item -LiteralPath $tmp0 -Recurse -Force -ErrorAction SilentlyContinue }
     }
   } else {
-    # Gate 00 initial bootstrap review (origin/main is pre-Gate-0 baseline): verify launcher matches HEAD:scripts/trusted-launcher.ps1
-    $head0 = (Invoke-GitRepo -WorkDir $resolvedRepo -GitArgs @('rev-parse', 'HEAD')).StdOut
-    $headLauncherBlob = (Invoke-GitRawShowRepo -WorkDir $resolvedRepo -Spec "${head0}:scripts/trusted-launcher.ps1") -replace "`r`n", "`n"
-    if ($selfNormHash -ne (Get-StringSha256 $headLauncherBlob)) {
-      [Console]::Error.WriteLine("TRUSTED LAUNCHER INTEGRITY ERROR: Out-of-worktree launcher hash does not match Gate 00 HEAD ($head0):scripts/trusted-launcher.ps1.")
-      exit 2
+    # Gate 00 initial bootstrap review (origin/main is pre-Gate-0 baseline):
+    # G00-007 FIX: NEVER execute $resolvedRepo\scripts\review-gate.ps1 from the untrusted candidate worktree!
+    # Execute ONLY the out-of-worktree trusted bundle installed under %LOCALAPPDATA%\hiking-club-gate-runner\bin\scripts\review-gate.ps1.
+    # Candidate scripts inside $resolvedRepo are treated strictly as passive data under read-only Codex review.
+    $outOfTreeGate0Script = Join-Path $launcherBinRoot 'scripts\review-gate.ps1'
+    $outOfTreeSchema      = Join-Path $launcherBinRoot 'schemas\review-verdict.schema.json'
+    $outOfTreeRules       = Join-Path $launcherBinRoot 'scripts\gate-rules.json'
+    $outOfTreePrompt      = Join-Path $launcherBinRoot 'scripts\review-prompt-template.md'
+
+    foreach ($reqBin in @($outOfTreeGate0Script, $outOfTreeSchema, $outOfTreeRules, $outOfTreePrompt)) {
+      if (-not (Test-Path -LiteralPath $reqBin)) {
+        [Console]::Error.WriteLine("TRUSTED LAUNCHER BOOTSTRAP ERROR: Missing out-of-worktree bootstrap governance file '$reqBin'.")
+        exit 2
+      }
+      if ($reqBin.StartsWith($resolvedRepo, [System.StringComparison]::OrdinalIgnoreCase)) {
+        [Console]::Error.WriteLine("TRUSTED LAUNCHER VIOLATION: Bootstrap file '$reqBin' must reside OUTSIDE RepoDir!")
+        exit 2
+      }
     }
-    $fwdArgs = Build-ForwardArgs (Join-Path $resolvedRepo 'scripts\review-gate.ps1')
+
+    $fwdArgs = Build-ForwardArgs $outOfTreeGate0Script
     & $pwshExe @fwdArgs
     exit $LASTEXITCODE
   }

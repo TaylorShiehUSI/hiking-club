@@ -232,12 +232,13 @@ if ($Action -eq 'Status') {
 # ============================================================================
 $scriptRootParent = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path.TrimEnd('\')
 
-# Defense-in-depth root-of-trust guard (G00-006):
-# For Gate 01..07 (and post-merge Gate 00), review-gate.ps1 MUST ONLY execute from an out-of-worktree
-# directory extracted from origin/main by the out-of-worktree trusted launcher (%LOCALAPPDATA%\hiking-club-gate-runner\bin\invoke-gate.ps1).
-# Direct execution of the working-tree scripts/review-gate.ps1 for Gate 01..07 is strictly forbidden!
-if ($Gate -ne '00' -and $scriptRootParent.Equals($resolvedRepo, [System.StringComparison]::OrdinalIgnoreCase)) {
-  [Console]::Error.WriteLine("DIRECT WORKTREE EXECUTION FORBIDDEN FOR GATE $Gate`: Candidate worktree scripts must NEVER execute before baseline governance verification. Invoke out-of-worktree trusted launcher '%LOCALAPPDATA%\hiking-club-gate-runner\bin\invoke-gate.ps1' instead.")
+# Defense-in-depth root-of-trust guard (G00-006 & G00-007):
+# For ALL Gates 00..07, review-gate.ps1 MUST ONLY execute from an out-of-worktree trusted directory
+# (%LOCALAPPDATA%\hiking-club-gate-runner\bin\ for Gate 00 pre-merge bootstrap, or %TEMP%\hiking-trusted-gov-*
+# extracted from origin/main for post-merge Gate 00 & Gate 01..07).
+# Direct execution of the candidate working-tree scripts/review-gate.ps1 is strictly forbidden in ALL gates!
+if ($scriptRootParent.Equals($resolvedRepo, [System.StringComparison]::OrdinalIgnoreCase)) {
+  [Console]::Error.WriteLine("DIRECT WORKTREE EXECUTION FORBIDDEN FOR GATE $Gate`: Candidate worktree scripts must NEVER execute. Invoke out-of-worktree trusted launcher '%LOCALAPPDATA%\hiking-club-gate-runner\bin\invoke-gate.ps1' instead.")
   exit 2
 }
 
@@ -1374,11 +1375,11 @@ if ($Action -eq 'SyncMerge') {
   if ($prMeta.headRefOid -ne $reviewedHead) {
     throw "SYNCMERGE BLOCKED: PR #$($prMeta.number) headRefOid ($($prMeta.headRefOid)) does not match Gate $Gate reviewed PASS head_sha ($reviewedHead)!"
   }
-  if ($prMeta.baseRefOid -ne $reviewedBase) {
-    throw "SYNCMERGE BLOCKED: PR #$($prMeta.number) baseRefOid ($($prMeta.baseRefOid)) does not match Gate $Gate reviewed PASS base_sha ($reviewedBase)!"
-  }
 
   if ($prMeta.state -ne 'MERGED') {
+    if ($prMeta.baseRefOid -ne $reviewedBase) {
+      throw "SYNCMERGE BLOCKED: Open PR #$($prMeta.number) baseRefOid ($($prMeta.baseRefOid)) moved from reviewed PASS base_sha ($reviewedBase); re-review required!"
+    }
     Write-Output "PR_STATUS: $($prMeta.state) (PR #$($prMeta.number) for Gate $Gate is verified at headRefOid=$reviewedHead, awaiting PM merge)"
     exit 10
   }
@@ -1390,6 +1391,16 @@ if ($Action -eq 'SyncMerge') {
   [void](Invoke-Git @('fetch', 'origin', 'main'))
   $remoteMain = (Invoke-Git @('rev-parse', 'origin/main')).StdOut
   $mergeOid = [string]$prMeta.mergeCommit.oid
+
+  # Verify fixed original reviewedBase and mergeCommit git ancestry (do NOT compare mutable post-merge PR baseRefOid!)
+  $baseAncHead = Invoke-Git @('merge-base', '--is-ancestor', $reviewedBase, $reviewedHead) -AllowFail
+  if ($baseAncHead.ExitCode -ne 0) {
+    throw "SYNCMERGE BLOCKED: Fixed reviewedBase ($reviewedBase) is not an ancestor of reviewedHead ($reviewedHead)."
+  }
+  $baseAncMerge = Invoke-Git @('merge-base', '--is-ancestor', $reviewedBase, $mergeOid) -AllowFail
+  if ($baseAncMerge.ExitCode -ne 0 -or $reviewedBase -eq $mergeOid) {
+    throw "SYNCMERGE BLOCKED: PR #$($prMeta.number) mergeCommit ($mergeOid) does not descend from fixed reviewedBase ($reviewedBase)!"
+  }
   $anc = Invoke-Git @('merge-base', '--is-ancestor', $mergeOid, $remoteMain) -AllowFail
   if ($anc.ExitCode -ne 0) {
     throw "SYNCMERGE BLOCKED: PR #$($prMeta.number) mergeCommit ($mergeOid) is not an ancestor of origin/main ($remoteMain)."

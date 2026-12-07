@@ -8,7 +8,7 @@
 
 1. **Antigravity（執行者／苦工）**
    - 依序撰寫各關規格文件、於 Gate 6 實作程式與部署隔離測試環境、蒐集可查證證據、依 `BLOCK` 報告修正並提交新 `HEAD`、透過 `pwsh`（7.4+）呼叫**工作樹外可信啟動器** `%LOCALAPPDATA%\hiking-club-gate-runner\bin\invoke-gate.ps1`（基準原始碼納管於 `scripts/trusted-launcher.ps1`）送交 Codex CLI 審查、在取得當前 `HEAD` 之 `PASS` 後推送候選分支並開立 GitHub PR，以及追蹤遠端 `main` 合併狀態以啟動下一關。
-   - **禁止事項**：Gate 1–7 嚴禁直接執行候選工作樹內之 `scripts/review-gate.ps1` 或 `scripts/trusted-launcher.ps1`；不得自行合併 PR 至 `main`；不得竄改 Codex 裁決輸出；不得拿舊 `HEAD` 的 `PASS` 套用於新 `HEAD`；不得在 Gate 1–5 提前撰寫應用程式碼、建立試算表或部署環境；不得將未經實測驗收之設計宣稱為已完成。
+   - **禁止事項**：**Gate 0–7 全程嚴禁直接執行候選工作樹內之 `scripts/review-gate.ps1` 或 `scripts/trusted-launcher.ps1`**；不得自行合併 PR 至 `main`；不得竄改 Codex 裁決輸出；不得拿舊 `HEAD` 的 `PASS` 套用於新 `HEAD`；不得在 Gate 1–5 提前撰寫應用程式碼、建立試算表或部署環境；不得將未經實測驗收之設計宣稱為已完成。
 
 2. **Codex CLI（獨立唯讀審查者／監工）**
    - 由 `scripts/review-gate.ps1` 以非互動唯讀模式呼叫：
@@ -40,8 +40,8 @@
 ## 3. 防竄改、工作樹外報告與自動續跑機制
 
 1. **治理版本鎖定與工作樹外可信啟動器（Governance Root of Trust）**
-   - Gate 0 首審由工作樹外啟動器 `%LOCALAPPDATA%\hiking-club-gate-runner\bin\invoke-gate.ps1` 核對自身 SHA256 與 `HEAD:scripts/trusted-launcher.ps1` 一致後，呼叫 Codex 唯讀 CLI 審查 `base_sha..head_sha` 的治理文件、腳本、Schema 與演練證據。
-   - **Gate 0 合併進 `main` 後（Gate 1–7）**：強制以工作樹外 `%LOCALAPPDATA%\hiking-club-gate-runner\bin\invoke-gate.ps1` 為唯一啟動入口（直接執行工作樹內 `scripts/review-gate.ps1` 或 `scripts/trusted-launcher.ps1` 一律以 Exit `2` 拒絕）。工作樹外啟動器在**尚未載入或執行候選工作樹任何腳本前**，先向 `origin/main`（`approvedBaseSha`）核驗自身 SHA256、檢查 `git diff origin/main..HEAD` 與工作樹狀態確認候選分支未修改全部 6 份治理檔案（`AGENTS.md`、`schemas/review-verdict.schema.json`、`scripts/gate-rules.json`、`scripts/review-prompt-template.md`、`scripts/review-gate.ps1`、`scripts/trusted-launcher.ps1`），再直接從 `origin/main` 提取上述 6 份檔案至獨立暫存目錄執行 `Review`、`OpenPR`、`ReviewAndOpenPR`、`SyncMerge` 或 `Status`，從根本杜絕候選分支透過改寫腳本繞過審查或私自推送開 PR。
+   - **Gate 0 首審（尚未合併進 `origin/main` 前）**：由部署於工作樹外 `%LOCALAPPDATA%\hiking-club-gate-runner\bin\` 之獨立啟動組件（`invoke-gate.ps1` 與工作樹外 `bin\scripts\review-gate.ps1`、`bin\schemas\review-verdict.schema.json` 等）執行審查；**絕不執行候選工作樹（`$RepoDir`）內任何 `.ps1` 腳本**，候選工作樹內之 `scripts/review-gate.ps1` 僅作為被 Codex 唯讀沙盒審查之純文字資料（若嘗試直接執行工作樹內 `scripts/review-gate.ps1` 一律以 Exit `2` 拒絕）。
+   - **Gate 0 合併進 `main` 後（Gate 0 `SyncMerge` 與 Gate 1–7 全程）**：強制以工作樹外 `%LOCALAPPDATA%\hiking-club-gate-runner\bin\invoke-gate.ps1` 為唯一啟動入口。工作樹外啟動器在**尚未載入或執行候選工作樹任何腳本前**，先向 `origin/main`（`approvedBaseSha`）核驗自身 SHA256、檢查 `git diff origin/main..HEAD` 與工作樹狀態確認候選分支未修改全部 6 份治理檔案（`AGENTS.md`、`schemas/review-verdict.schema.json`、`scripts/gate-rules.json`、`scripts/review-prompt-template.md`、`scripts/review-gate.ps1`、`scripts/trusted-launcher.ps1`），再直接從 `origin/main` 提取上述 6 份檔案至獨立暫存目錄執行 `Review`、`OpenPR`、`ReviewAndOpenPR`、`SyncMerge` 或 `Status`，從根本杜絕候選分支透過改寫腳本繞過審查或私自推送開 PR。
 
 2. **工作樹外儲存狀態與審查報告（避免污染受審 `HEAD`）**
    - 預設儲存根目錄為工作樹外之 `%LOCALAPPDATA%\hiking-club-gate-runner\`（演練或隔離測試可透過 `-RunnerDataDir` 指定獨立外部路徑）：

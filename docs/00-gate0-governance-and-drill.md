@@ -34,11 +34,13 @@
 
 ---
 
-## 三、治理防竄改、零信任開 PR 與合併續關核驗機制（對應 `G00-001`～`G00-006` 強化設計）
+## 三、治理防竄改、零信任開 PR 與合併續關核驗機制（對應 `G00-001`～`G00-007` 強化設計）
 
-1. **工作樹外可信啟動器與無參數旁路基準治理鎖定（解決 `G00-002`、`G00-006`）**：
-   - **工作樹外信任根（`G00-006`）**：啟動器實際部署於工作樹外 `%LOCALAPPDATA%\hiking-club-gate-runner\bin\invoke-gate.ps1`（基準原始碼納管於 `scripts/trusted-launcher.ps1`，SHA256: `7F62961FA7747DD550687B1B51FD45D5BD93ABDA6815DCBAAE44FC698908BF23`）。於 Gate 1–7 執行任何動作時，由該工作樹外啟動器**在載入或執行候選工作樹任何腳本之前**，先核對自身 SHA256 與 `origin/main:scripts/trusted-launcher.ps1` 完全一致，並直接檢查 `git diff origin/main..HEAD` 與工作樹狀態；若候選分支修改任一治理檔（包含改寫 `scripts/review-gate.ps1`），候選腳本**完全不會取得執行權**即遭 Exit `2` 阻斷。此外，直接從工作樹執行 `scripts/review-gate.ps1`（Gate 1–7）或 `scripts/trusted-launcher.ps1` 亦一律以 Exit `2` 拒絕。
-   - **無公開跳過參數（`G00-002`）**：`scripts/trusted-launcher.ps1` 與 `scripts/review-gate.ps1` **不提供任何可跳過治理鎖之公開參數**（無 `-LockedGovernanceDir`、無外部 `-CodexPath` 覆寫），一律自 `origin/main` 提取全部 6 份治理檔案至唯一暫存目錄執行並於結束後清除。
+1. **工作樹外可信啟動組件與無參數旁路基準治理鎖定（解決 `G00-002`、`G00-006`、`G00-007`）**：
+   - **Gate 0–7 全程零執行候選工作樹腳本（`G00-006`、`G00-007`）**：完整可信啟動組件部署於工作樹外 `%LOCALAPPDATA%\hiking-club-gate-runner\bin\`（含 `invoke-gate.ps1`［SHA256: `D1BB4B0D84A252224A3F96951840E679A4AC9CDD0A7B118F636A2B439BAD796A`］與 `bin\scripts\review-gate.ps1`［SHA256: `164115468C71A7B9E1ABE62643322B1501A1F3D530CD581FFD5D78A3A315764A`］等基準組件）。
+     - **Gate 0 首審（尚未合併進 `origin/main` 前）**：`invoke-gate.ps1` 直接呼叫工作樹外 `bin\scripts\review-gate.ps1`，**絕不執行候選工作樹（`$RepoDir`）內任何 `.ps1` 腳本**，候選工作樹內之腳本僅作為被 Codex 唯讀沙盒審查之被動文字資料；且 `review-gate.ps1` 對 Gate 00–07 全關卡均拒絕從工作樹內直接執行（Exit `2`）。
+     - **Gate 0 合併進 `main` 後（Gate 0 `SyncMerge` 與 Gate 1–7 全程）**：工作樹外 `invoke-gate.ps1` 在未執行候選工作樹任何腳本前，先向 `origin/main` 核驗自身 SHA256、檢查 `git diff origin/main..HEAD` 與工作樹狀態確認候選分支未修改全部 6 份治理檔案，再直接自 `origin/main` 提取基準治理檔至唯一暫存目錄執行。
+   - **無公開跳過參數（`G00-002`）**：`scripts/trusted-launcher.ps1` 與 `scripts/review-gate.ps1` **不提供任何可跳過治理鎖之公開參數**（無 `-LockedGovernanceDir`、無外部 `-CodexPath` 覆寫）。
 
 2. **零信任記憶體內直通開 PR 與多產物交叉核驗（解決 `G00-001`）**：
    - 每輪真實 Codex CLI 執行均同步啟用 `--json` 事件流輸出，於工作樹外 `%LOCALAPPDATA%\hiking-club-gate-runner\reports\` 產出四份互鎖產物並記錄 SHA256：
@@ -54,8 +56,8 @@
    - **四動作一致拒絕候選治理檔變更（`G00-005`）**：Gate 1–7 之基準治理鎖定區段對 `Review`、`OpenPR`、`ReviewAndOpenPR` 與 `SyncMerge` **一視同仁**檢查 `git diff origin/main..HEAD -- AGENTS.md schemas/... scripts/...`，只要候選分支修改任一鎖定治理檔，連同 `SyncMerge` 在內立即以 `GOVERNANCE TAMPER BLOCKED`（Exit `2`）阻斷。
    - **`SyncMerge` 受審 `PASS` PR 精準綁定核驗（`G00-004`）**：`SyncMerge` 絕不盲信 `pipeline-state.json` 內的 `pr_number`，必須依序通過：
      1. 重新驗證本關 4 份審查產物之 SHA256、鎖定 JSON Schema 與 JSONL 真實事件流確為本關（`gate == $Gate`）之 `REAL_CODEX_CLI` `PASS`，且 `reviewedBase..reviewedHead` 路徑與必要交付物完全符合本關規則；
-     2. 查詢 GitHub `gh pr view` 核對該 PR 之 `baseRefName == 'main'`、`headRefName` 符合本關分支慣例 `^gate-$Gate(-|$)`、**`headRefOid == reviewed_head_sha`** 且 **`baseRefOid == reviewed_base_sha`**（杜絕將 `pr_number` 指向其他已合併 PR 冒充過關）；
-     3. 確認 `mergeCommit.oid` 已進入 `origin/main` 且本關所有必要交付物均存在於 `origin/main`，並強制 `NextGate` 僅能依序遞增（`Gate + 1`）。
+     2. 查詢 GitHub `gh pr view` 核對該 PR 之 `baseRefName == 'main'`、`headRefName` 符合本關分支慣例 `^gate-$Gate(-|$)` 且 **`headRefOid == reviewed_head_sha`**（杜絕將 `pr_number` 指向其他已合併 PR 冒充過關）；
+     3. 針對已合併（`MERGED`）之 PR，考慮 `main` 前進後 GitHub `baseRefOid` 可能隨目標分支移動，改以**固定原始審查基準 `reviewed_base_sha` 與 Git 合併祖先關係**核驗：驗證 `reviewed_base_sha` 為 `reviewed_head_sha` 與 `mergeCommit.oid` 之共同嚴格祖先（`reviewed_base_sha != mergeCommit.oid`）、`mergeCommit.oid` 已進入 `origin/main`，且本關所有必要交付物均存在於 `origin/main`，並強制 `NextGate` 僅能依序遞增（`Gate + 1`）。
 
 ---
 
@@ -85,6 +87,9 @@
 | **TEST-TL1** | 啟動器防弊 | 候選分支將 `scripts/review-gate.ps1` 改寫為惡意繞過腳本 `Write-Output 'PWNED_BYPASS_EXECUTED'; exit 0` 後呼叫工作樹外 `invoke-gate.ps1` | 惡意候選腳本**零執行**，直接由工作樹外啟動器以 Exit `2` 攔截 | 通過攔截（`TEST_TL1_EVIL_CANDIDATE_SCRIPT_EXIT=2`、`TEST_TL1_PWNED_PAYLOAD_EXECUTED=False`）<br>`runner-data\reports\trusted-launcher-security-tests.log`<br>SHA256: `FDFCD5D6732A60E35312B66049B3C2413BB9A00E016FA286E8E3FE9A9FF48F55` |
 | **TEST-TL2/3** | 啟動器防弊 | 嘗試直接執行工作樹內之 `scripts/review-gate.ps1`（Gate 01）或 `scripts/trusted-launcher.ps1` | 兩者皆拒絕於工作樹內直接啟動（Exit `2`） | 通過攔截（`TEST_TL2=2`、`TEST_TL3=2`，詳見上方 `trusted-launcher-security-tests.log`） |
 | **TEST-TL4** | 啟動器驗證 | 乾淨 Gate 01 候選分支透過工作樹外 `invoke-gate.ps1` 啟動 | 自 `origin/main` 提取全部 6 份基準治理檔至暫存目錄正常執行 | 通過驗證（Exit `0`，詳見上方 `trusted-launcher-security-tests.log`） |
+| **TEST-TL5A/B** | Gate 0 首審防弊 | 未合併前之 Gate 0 候選分支將工作樹 `scripts/review-gate.ps1` 改寫為惡意繞過載荷 `GATE0_EVIL_PAYLOAD_EXECUTED`，呼叫工作樹外 `invoke-gate.ps1 -Gate 00`；另測直接執行工作樹 `scripts/review-gate.ps1 -Gate 00` | 惡意候選腳本**零執行**（改跑工作樹外 `bin\scripts\review-gate.ps1`）；直接執行工作樹腳本亦以 Exit `2` 阻斷 | 通過攔截（`TEST_TL5A_GATE0_EVIL_PAYLOAD_EXECUTED=False`、`TEST_TL5B_DIRECT_WORKTREE_GATE0_EXIT=2`）<br>`runner-data\reports\round5-g004-g007-tests.log`<br>SHA256: `1AF85707CD1F0835B070B280B5CB056B153EA44051579841A0BD1A1F5ABD22FF` |
+| **TEST-SM4** | 合併中繼資料防弊 | 以真實 Codex CLI `PASS` 事件流（`be6a90fa...`）通過事件流核驗後，模擬 PR #1 `headRefOid` 不符（指向其他提交）並呼叫 `SyncMerge` | 穿越事件流檢查後，精準於 PR `headRefOid` 綁定檢查處拋出例外阻斷 | 通過攔截（`TEST_SM4_WRONG_HEADREFOID_AFTER_TELEMETRY_BLOCKED=True`，詳見上方 `round5-g004-g007-tests.log`） |
+| **TEST-SM5** | 已合併 PR 續關驗證 | 真實 Codex CLI `PASS` 分支合併入 `origin/main`（`619e4f64...`）且 PR `baseRefOid` 隨 `main` 前進後，呼叫 `SyncMerge -Gate 01 -NextGate 02 -NextBranchName gate-02-definitions` | `SyncMerge` 依固定 `reviewedBase` 與 `mergeCommit` 祖先關係核驗成功（Exit `0`），自動快轉 `main` 並切出 `gate-02-definitions` 分支 | 通過驗證（`TEST_SM5_MERGED_PR_ADVANCED_BASEREFOID_EXIT=0`、`MatchesMergeCommit=True`，詳見上方 `round5-g004-g007-tests.log`） |
 
 ### 4.2 真實 Codex CLI（`REAL_CODEX_CLI`）端對端「送審 → `BLOCK` → 修正新 `HEAD` → 重審 `PASS` → `HEAD` 變動失效」演練
 
