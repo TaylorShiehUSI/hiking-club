@@ -1,39 +1,37 @@
-# ⛰️ 登山社活動網頁與 LINE 智慧報名對帳系統（Hiking Club LIFF Helper）
+# 登山社活動網頁與 LINE 報名對帳系統（Hiking Club）
 
-專為登山社團／聯誼會月例會設計的**零月租費（NT\$0）**數位會務系統。山友從 LINE 點開單一連結即可查看當月路線資訊、3 秒自動帶入會員身分選葷素報名、加報同行親友與回報匯款末五碼；總幹事則維持在熟悉的 **Google 試算表** 下拉選「已繳」，系統即自動透過 LINE 通知本人收款完成，同時保護旅平險敏感個資不外洩。
-
-**[🔗 開啟線上互動展示頁（GitHub Pages）](https://taylorshiehusi.github.io/hiking-club/)**
-
-> 未填入正式後端網址前，網頁會自動啟用 **「🧪 互動展示沙盒模式」**（預設載入「雲嘉五連峰 40 人團」範本），可直接於頁面上切換 **「已綁定會員 / 首次綁定會員 / 非會員訪客」** 三種視角實測完整報名、攜伴計價與回報末五碼流程。
+> **目前專案狀態：Gate 0（審查治理與續跑流程建立中）**
+> 本儲存庫採用 **Antigravity（執行開發）× Codex CLI（獨立唯讀審查）× PM（PR 簽核合併）** 之 Stage-Gate 關卡制推進。**Gate 1 至 Gate 7 目前均為「待實作／未驗收」狀態**，尚未建立或部署正式生產環境。
 
 ---
 
-## ✨ 核心特色
+## 一、各關卡進度與驗收狀態
 
-1. **LINE LIFF 自動認人秒報**：首次核對姓名與手機綁定後，往後例會點開自動帶出會員價（如 NT\$500）與私密保險資料，勾選飯糰「葷／素」即可送出。
-2. **旅平險個資 100% 私密保護**：Google 試算表設為**僅幹部可存取**；前端透過 GAS 安全中介僅讀取去識別化名單，並內建 `Insurance_Export` 分頁一鍵匯出投保 Excel。
-3. **精準鎖定名額與候補**：後端採用 `LockService` 排隊寫入，前 40 名自動列正取、第 41 名起自動轉候補；採用 `fetch (text/plain)` 直連 GAS，當場回傳真實序號與應繳總額。
-4. **總幹事零學習成本對帳**：團員轉帳後可回報帳號末五碼（狀態轉 `🟡 對帳中`）；總幹事在試算表將狀態下拉改為 `已繳`，自動觸發 LINE 私訊通知本人。
-5. **開新團免改程式碼**：活動標題、路線、集合導航、正取上限與會員／非會員價格皆由試算表 `Activities` 分頁驅動。
-6. **真・NT\$0 訊息分流設計**：報名確認卡走免費無上限的 `Reply API`，僅總幹事事後對帳通知才動用每月免費 200 則的 `Push API`（附 195 則安全保護閥與防重發鎖）。
-
----
-
-## 📁 專案目錄結構
-
-```text
-.
-├── index.html                                    # 單頁式活動形象、智慧報名與即時對帳看板（含展示沙盒）
-├── gas/
-│   └── Code.gs                                   # Google Apps Script 後端（一鍵建表、驗章、鎖名額、LINE 通知）
-├── docs/
-│   └── deployment-and-secretary-guide.md         # 開發者 10 分鐘部署指南 ＆ 總幹事日常操作手冊
-└── 登山社活動網頁與LINE報名對帳系統_專案提案書.md   # 完整專案提案書（架構圖、時序圖、預算與風險對策）
-```
+| 關卡 | 交付標的 | 目前狀態 | 備註 |
+| :--- | :--- | :---: | :--- |
+| **Gate 0** | `AGENTS.md`、`scripts/review-gate.ps1`、裁決 JSON Schema、演練紀錄 | 🔄 審查中 | 建立唯讀審查、退件重審與跨工作階段續跑機制 |
+| **Gate 1** | `docs/01-requirements.md`（需求、範圍與可查驗完成條件） | ⏳ 待實作 | 須待 Gate 0 合併至 `main` 後啟動 |
+| **Gate 2** | `docs/02-definitions.md`（名詞、角色、狀態與允許轉移） | ⏳ 待實作 | 須待 Gate 1 合併至 `main` 後啟動 |
+| **Gate 3** | `docs/03-architecture.md`（最小架構與本版範圍） | ⏳ 待實作 | 須待 Gate 2 合併至 `main` 後啟動 |
+| **Gate 4** | `docs/04-modules.md`（前端、GAS 與試算表各分頁職責） | ⏳ 待實作 | 須待 Gate 3 合併至 `main` 後啟動 |
+| **Gate 5** | `docs/05-interfaces.md`（試算表欄位型別、API 合約與錯誤行為） | ⏳ 待實作 | 須待 Gate 4 合併至 `main` 後啟動 |
+| **Gate 6** | 依合併規格實作前端、LIFF、GAS 與隔離私密測試試算表 | ⏳ 待實作 | Gate 1–5 期間嚴禁提前實作或部署 |
+| **Gate 7** | `docs/07-verification.md`（實際部署版本之脫敏雲端與手機驗收紀錄） | ⏳ 待實作 | 須待 Gate 6 合併至 `main` 後執行驗收 |
 
 ---
 
-## 📚 專案文件導覽
+## 二、既有未驗收原型封存聲明（基線 `359d46f`）
 
-- **[完整專案提案書](登山社活動網頁與LINE報名對帳系統_專案提案書.md)**：痛點效益對比、Mermaid 系統架構與時序圖、5 大試算表規格與 NT\$0 額度精算。
-- **[部署指南與總幹事操作手冊](docs/deployment-and-secretary-guide.md)**：LINE 同 Provider 雙 Channel 設定、GAS 一鍵建表與安裝型觸發條件設定、總幹事開新團與對帳教學。
+- 初始提交 `359d46f00f11dc27759aa9f720b64450b665c158` 中之 5 個檔案（原 `index.html`、`gas/Code.gs`、`docs/deployment-and-secretary-guide.md`、`登山社活動網頁與LINE報名對帳系統_專案提案書.md` 與舊版 `README.md`）均屬**未經規格簽核與真實雲端環境驗收之早期原型草稿**。
+- 為避免未驗收程式碼留存於正式工作樹造成誤導，除本 `README.md` 改寫為如實狀態聲明外，其餘 4 份原型檔案已於 Gate 0 透過 `git mv` 封存至 [`archive/unverified-prototype-359d46f/`](archive/unverified-prototype-359d46f/)，完整保留原始 Git 歷史供 PM 裁定，**不得將該封存目錄內任何內容視為已驗收功能或規格依據**。
+- **已知發布影響說明**：本儲存庫目前已設為 `Private`（GitHub 免費個人帳號下之公開 GitHub Pages 已隨私密化停止對外服務）；將原根目錄 `index.html` 移入 `archive/unverified-prototype-359d46f/` 後，在 Gate 6 正式實作合規前端並重新部署前，根路徑 `/` 不提供活動報名網頁。
+
+---
+
+## 三、治理與審查入口
+
+- 協作與關卡規範：[`AGENTS.md`](AGENTS.md)
+- 關卡路徑與檢核規則：[`scripts/gate-rules.json`](scripts/gate-rules.json)
+- 裁決輸出 JSON Schema：[`schemas/review-verdict.schema.json`](schemas/review-verdict.schema.json)
+- 自動唯讀審查與續跑腳本：[`scripts/review-gate.ps1`](scripts/review-gate.ps1)（需以 `pwsh` 7.4+ 執行）
+- Gate 0 演練與環境驗證紀錄：[`docs/00-gate0-governance-and-drill.md`](docs/00-gate0-governance-and-drill.md)

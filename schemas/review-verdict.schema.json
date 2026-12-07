@@ -1,0 +1,107 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GateReviewVerdict",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "gate",
+    "round",
+    "reviewed_base_sha",
+    "reviewed_head_sha",
+    "governance_rule_sha",
+    "verdict",
+    "evidence_status",
+    "summary",
+    "evidence_checked",
+    "findings"
+  ],
+  "properties": {
+    "gate": {
+      "type": "string",
+      "enum": ["00", "01", "02", "03", "04", "05", "06", "07"]
+    },
+    "round": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "reviewed_base_sha": {
+      "type": "string",
+      "minLength": 40,
+      "maxLength": 40
+    },
+    "reviewed_head_sha": {
+      "type": "string",
+      "minLength": 40,
+      "maxLength": 40
+    },
+    "governance_rule_sha": {
+      "type": "string",
+      "minLength": 40,
+      "maxLength": 40
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["PASS", "BLOCK"]
+    },
+    "evidence_status": {
+      "type": "string",
+      "enum": ["SUFFICIENT", "INSUFFICIENT"]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence_checked": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "severity",
+          "blocking",
+          "status",
+          "file_path",
+          "title",
+          "detail",
+          "resolution_note"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 3
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["CRITICAL", "MAJOR", "MINOR"]
+          },
+          "blocking": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["OPEN", "RESOLVED", "REOPENED"]
+          },
+          "file_path": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "resolution_note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
