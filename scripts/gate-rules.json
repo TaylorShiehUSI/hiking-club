@@ -8,7 +8,8 @@
     "schemas/review-verdict.schema.json",
     "scripts/gate-rules.json",
     "scripts/review-prompt-template.md",
-    "scripts/review-gate.ps1"
+    "scripts/review-gate.ps1",
+    "scripts/trusted-launcher.ps1"
   ],
   "gates": {
     "00": {
@@ -23,6 +24,7 @@
         "scripts/gate-rules.json",
         "scripts/review-prompt-template.md",
         "scripts/review-gate.ps1",
+        "scripts/trusted-launcher.ps1",
         "docs/00-gate0-governance-and-drill.md"
       ],
       "allowed_path_patterns": [

@@ -33,5 +33,6 @@
 - 協作與關卡規範：[`AGENTS.md`](AGENTS.md)
 - 關卡路徑與檢核規則：[`scripts/gate-rules.json`](scripts/gate-rules.json)
 - 裁決輸出 JSON Schema：[`schemas/review-verdict.schema.json`](schemas/review-verdict.schema.json)
-- 自動唯讀審查與續跑腳本：[`scripts/review-gate.ps1`](scripts/review-gate.ps1)（需以 `pwsh` 7.4+ 執行）
+- 工作樹外可信啟動器原始碼：[`scripts/trusted-launcher.ps1`](scripts/trusted-launcher.ps1)（部署於工作樹外 `%LOCALAPPDATA%\hiking-club-gate-runner\bin\invoke-gate.ps1`，為 Gate 1–7 唯一合法執行入口）
+- 自動唯讀審查與續跑核心腳本：[`scripts/review-gate.ps1`](scripts/review-gate.ps1)（由可信啟動器自已核准 `origin/main` 提取至暫存目錄並以 `pwsh` 7.4+ 執行）
 - Gate 0 演練與環境驗證紀錄：[`docs/00-gate0-governance-and-drill.md`](docs/00-gate0-governance-and-drill.md)

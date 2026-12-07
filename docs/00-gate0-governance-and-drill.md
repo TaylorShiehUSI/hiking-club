@@ -34,11 +34,11 @@
 
 ---
 
-## 三、治理防竄改、零信任開 PR 與合併續關核驗機制（對應 `G00-001`～`G00-005` 強化設計）
+## 三、治理防竄改、零信任開 PR 與合併續關核驗機制（對應 `G00-001`～`G00-006` 強化設計）
 
-1. **無參數旁路之強制基準治理鎖定（解決 `G00-002`）**：
-   - `scripts/review-gate.ps1` **不提供任何可跳過治理鎖之公開參數**（無 `-LockedGovernanceDir` 與無外部 `-CodexPath` 覆寫參數；Codex 執行檔路徑僅能由治理規則 `scripts/gate-rules.json` 之 `approved_codex_paths` 解析）。
-   - 於 Gate 1–7 執行 `Review`、`OpenPR`、`ReviewAndOpenPR` 與 `SyncMerge` 時，腳本一律先同步 `origin/main`（`approvedBaseSha`），檢查候選分支未修改任何治理檔案（`AGENTS.md`、`schemas/review-verdict.schema.json`、`scripts/gate-rules.json`、`scripts/review-prompt-template.md`、`scripts/review-gate.ps1`），並直接以 `git show <approvedBaseSha>:<path>` 計算全部 5 份治理檔案之正規化 SHA256；若當前執行中腳本所在目錄不在工作樹外或任一治理檔 SHA256 不吻合，立即提取 `origin/main` 基準副本至全新唯一暫存目錄重新執行，執行完畢自動清除暫存目錄。
+1. **工作樹外可信啟動器與無參數旁路基準治理鎖定（解決 `G00-002`、`G00-006`）**：
+   - **工作樹外信任根（`G00-006`）**：啟動器實際部署於工作樹外 `%LOCALAPPDATA%\hiking-club-gate-runner\bin\invoke-gate.ps1`（基準原始碼納管於 `scripts/trusted-launcher.ps1`，SHA256: `7F62961FA7747DD550687B1B51FD45D5BD93ABDA6815DCBAAE44FC698908BF23`）。於 Gate 1–7 執行任何動作時，由該工作樹外啟動器**在載入或執行候選工作樹任何腳本之前**，先核對自身 SHA256 與 `origin/main:scripts/trusted-launcher.ps1` 完全一致，並直接檢查 `git diff origin/main..HEAD` 與工作樹狀態；若候選分支修改任一治理檔（包含改寫 `scripts/review-gate.ps1`），候選腳本**完全不會取得執行權**即遭 Exit `2` 阻斷。此外，直接從工作樹執行 `scripts/review-gate.ps1`（Gate 1–7）或 `scripts/trusted-launcher.ps1` 亦一律以 Exit `2` 拒絕。
+   - **無公開跳過參數（`G00-002`）**：`scripts/trusted-launcher.ps1` 與 `scripts/review-gate.ps1` **不提供任何可跳過治理鎖之公開參數**（無 `-LockedGovernanceDir`、無外部 `-CodexPath` 覆寫），一律自 `origin/main` 提取全部 6 份治理檔案至唯一暫存目錄執行並於結束後清除。
 
 2. **零信任記憶體內直通開 PR 與多產物交叉核驗（解決 `G00-001`）**：
    - 每輪真實 Codex CLI 執行均同步啟用 `--json` 事件流輸出，於工作樹外 `%LOCALAPPDATA%\hiking-club-gate-runner\reports\` 產出四份互鎖產物並記錄 SHA256：
@@ -82,6 +82,9 @@
 | **TEST-SM1** | 竄改防弊 | Gate 1 候選分支偷改 `AGENTS.md` 時呼叫 `-Action SyncMerge` | `PRECHECK_FAILED`（Exit `2`，`GOVERNANCE TAMPER BLOCKED (SyncMerge)`） | 通過攔截（Exit `2`）<br>`runner-data\reports\syncmerge-security-tests.log`<br>SHA256: `F12B10A4CF8F2B6DF11D957780A28BDB3072A898E4080966863E4124DD868FB5` |
 | **TEST-SM2** | 竄改防弊 | 竄改 `pipeline-state.json` 填入偽造 `pr_number` 與 `REAL_CODEX_CLI` 後呼叫 `-Action SyncMerge` | 鎖定腳本重驗 `PASS` 事件流與 PR 綁定失敗並攔截 | 通過攔截（`TEST_SM2_FORGED_PR_STATE_BLOCKED=True`，詳見上方 `syncmerge-security-tests.log`） |
 | **TEST-SM3** | 跨關防弊 | 呼叫 `-Action SyncMerge -Gate 01 -NextGate 03` 嘗試跳關 | 拒絕非連續關卡推進 | 通過攔截（`TEST_SM3_SKIP_GATE_BLOCKED=True`，詳見上方 `syncmerge-security-tests.log`） |
+| **TEST-TL1** | 啟動器防弊 | 候選分支將 `scripts/review-gate.ps1` 改寫為惡意繞過腳本 `Write-Output 'PWNED_BYPASS_EXECUTED'; exit 0` 後呼叫工作樹外 `invoke-gate.ps1` | 惡意候選腳本**零執行**，直接由工作樹外啟動器以 Exit `2` 攔截 | 通過攔截（`TEST_TL1_EVIL_CANDIDATE_SCRIPT_EXIT=2`、`TEST_TL1_PWNED_PAYLOAD_EXECUTED=False`）<br>`runner-data\reports\trusted-launcher-security-tests.log`<br>SHA256: `FDFCD5D6732A60E35312B66049B3C2413BB9A00E016FA286E8E3FE9A9FF48F55` |
+| **TEST-TL2/3** | 啟動器防弊 | 嘗試直接執行工作樹內之 `scripts/review-gate.ps1`（Gate 01）或 `scripts/trusted-launcher.ps1` | 兩者皆拒絕於工作樹內直接啟動（Exit `2`） | 通過攔截（`TEST_TL2=2`、`TEST_TL3=2`，詳見上方 `trusted-launcher-security-tests.log`） |
+| **TEST-TL4** | 啟動器驗證 | 乾淨 Gate 01 候選分支透過工作樹外 `invoke-gate.ps1` 啟動 | 自 `origin/main` 提取全部 6 份基準治理檔至暫存目錄正常執行 | 通過驗證（Exit `0`，詳見上方 `trusted-launcher-security-tests.log`） |
 
 ### 4.2 真實 Codex CLI（`REAL_CODEX_CLI`）端對端「送審 → `BLOCK` → 修正新 `HEAD` → 重審 `PASS` → `HEAD` 變動失效」演練
 

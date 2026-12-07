@@ -52,7 +52,8 @@ $GOVERNANCE_REL_PATHS = @(
   'schemas/review-verdict.schema.json',
   'scripts/gate-rules.json',
   'scripts/review-prompt-template.md',
-  'scripts/review-gate.ps1'
+  'scripts/review-gate.ps1',
+  'scripts/trusted-launcher.ps1'
 )
 
 function Write-Utf8File([string]$Path, [string]$Content) {
@@ -230,6 +231,15 @@ if ($Action -eq 'Status') {
 # AND matches every single blob hash from origin/main. Otherwise we extract fresh blobs and re-exec!
 # ============================================================================
 $scriptRootParent = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path.TrimEnd('\')
+
+# Defense-in-depth root-of-trust guard (G00-006):
+# For Gate 01..07 (and post-merge Gate 00), review-gate.ps1 MUST ONLY execute from an out-of-worktree
+# directory extracted from origin/main by the out-of-worktree trusted launcher (%LOCALAPPDATA%\hiking-club-gate-runner\bin\invoke-gate.ps1).
+# Direct execution of the working-tree scripts/review-gate.ps1 for Gate 01..07 is strictly forbidden!
+if ($Gate -ne '00' -and $scriptRootParent.Equals($resolvedRepo, [System.StringComparison]::OrdinalIgnoreCase)) {
+  [Console]::Error.WriteLine("DIRECT WORKTREE EXECUTION FORBIDDEN FOR GATE $Gate`: Candidate worktree scripts must NEVER execute before baseline governance verification. Invoke out-of-worktree trusted launcher '%LOCALAPPDATA%\hiking-club-gate-runner\bin\invoke-gate.ps1' instead.")
+  exit 2
+}
 
 if ($Gate -ne '00' -and $Action -in @('Review', 'OpenPR', 'ReviewAndOpenPR', 'SyncMerge')) {
   $fetchGov = Invoke-Git @('fetch', 'origin', 'main') -AllowFail
