@@ -143,6 +143,7 @@ function Invoke-GitRawShow([string]$Spec) {
 
 # Ensure out-of-worktree runner directories exist and verify they are OUTSIDE RepoDir
 $resolvedRepo = (Resolve-Path -LiteralPath $RepoDir).Path.TrimEnd('\')
+Set-Location -LiteralPath $resolvedRepo
 New-Item -ItemType Directory -Force -Path $RunnerDataDir | Out-Null
 $resolvedRunner = (Resolve-Path -LiteralPath $RunnerDataDir).Path.TrimEnd('\')
 
@@ -239,25 +240,23 @@ if ($Gate -ne '00' -and $Action -in @('Review', 'OpenPR', 'ReviewAndOpenPR', 'Sy
   $approvedBaseSha = (Invoke-Git @('rev-parse', 'origin/main')).StdOut
   $candidateHeadSha = (Invoke-Git @('rev-parse', 'HEAD')).StdOut
 
-  if ($Action -in @('Review', 'OpenPR', 'ReviewAndOpenPR')) {
-    $govDiff = (Invoke-Git (@('diff', '--name-only', "$approvedBaseSha..$candidateHeadSha", '--') + $GOVERNANCE_REL_PATHS)).StdOut
-    if (-not [string]::IsNullOrWhiteSpace($govDiff)) {
-      $st = Load-PipelineState
-      $gs = Ensure-GateState $st $Gate
-      $gs['round'] = [int]$gs['round'] + 1
-      $gs['base_sha'] = $approvedBaseSha
-      $gs['head_sha'] = $candidateHeadSha
-      $gs['governance_rule_sha'] = $approvedBaseSha
-      $gs['execution_mode'] = if ($StubMode -eq 'None') { 'REAL_CODEX_CLI' } else { 'STUB_TEST' }
-      $gs['outcome_category'] = 'PRECHECK_FAILED'
-      $gs['latest_verdict'] = 'BLOCK'
-      $repPath = Join-Path $reportsDir ("gate-{0}-round{1}.md" -f $Gate, $gs['round'])
-      Write-Utf8File -Path $repPath -Content ("# Gate {0} Round {1} — PRECHECK_FAILED`n`nCandidate branch modified locked governance files:`n{2}" -f $Gate, $gs['round'], $govDiff)
-      $gs['latest_report_path'] = $repPath
-      Save-PipelineState $st
-      [Console]::Error.WriteLine("GOVERNANCE TAMPER BLOCKED: Candidate branch modified locked governance files:`n$govDiff")
-      exit 2
-    }
+  $govDiff = (Invoke-Git (@('diff', '--name-only', "$approvedBaseSha..$candidateHeadSha", '--') + $GOVERNANCE_REL_PATHS)).StdOut
+  if (-not [string]::IsNullOrWhiteSpace($govDiff)) {
+    $st = Load-PipelineState
+    $gs = Ensure-GateState $st $Gate
+    $gs['round'] = [int]$gs['round'] + 1
+    $gs['base_sha'] = $approvedBaseSha
+    $gs['head_sha'] = $candidateHeadSha
+    $gs['governance_rule_sha'] = $approvedBaseSha
+    $gs['execution_mode'] = if ($StubMode -eq 'None') { 'REAL_CODEX_CLI' } else { 'STUB_TEST' }
+    $gs['outcome_category'] = 'PRECHECK_FAILED'
+    $gs['latest_verdict'] = 'BLOCK'
+    $repPath = Join-Path $reportsDir ("gate-{0}-round{1}.md" -f $Gate, $gs['round'])
+    Write-Utf8File -Path $repPath -Content ("# Gate {0} Round {1} — PRECHECK_FAILED ({2})`n`nCandidate branch modified locked governance files:`n{3}" -f $Gate, $gs['round'], $Action, $govDiff)
+    $gs['latest_report_path'] = $repPath
+    Save-PipelineState $st
+    [Console]::Error.WriteLine("GOVERNANCE TAMPER BLOCKED ($Action): Candidate branch modified locked governance files:`n$govDiff")
+    exit 2
   }
 
   # Fetch canonical governance blobs from origin/main and compute normalized SHA256
@@ -1239,29 +1238,164 @@ if ($Action -in @('OpenPR', 'ReviewAndOpenPR')) {
 
 # ============================================================================
 # ACTION: SYNCMERGE
+# Independently re-verifies that THIS gate holds an authentic REAL_CODEX_CLI PASS
+# (re-checking SHA256 hashes, locked JSON Schema, and JSONL telemetry), verifies that
+# the GitHub PR matches THIS gate's branch naming, exact reviewed headRefOid and baseRefOid,
+# and confirms origin/main contains both the merge commit and all gate deliverables.
 # ============================================================================
 if ($Action -eq 'SyncMerge') {
+  $dirty = (Invoke-Git @('status', '--porcelain')).StdOut
+  if (-not [string]::IsNullOrWhiteSpace($dirty)) {
+    throw "SYNCMERGE BLOCKED: Working tree has uncommitted changes:`n$dirty"
+  }
+
+  $rulesPath = Join-Path $govRoot 'scripts\gate-rules.json'
+  $schemaPath = Join-Path $govRoot 'schemas\review-verdict.schema.json'
+  if (-not (Test-Path -LiteralPath $rulesPath) -or -not (Test-Path -LiteralPath $schemaPath)) {
+    throw "SYNCMERGE BLOCKED: Missing governance rules or schema in $govRoot."
+  }
+  $rulesConfig = Read-Utf8File $rulesPath | ConvertFrom-Json -Depth 15
+  $gateRule = $rulesConfig.gates.$Gate
+
+  if (-not [string]::IsNullOrWhiteSpace($NextGate)) {
+    $expectedNextInt = [int]$Gate + 1
+    if ($expectedNextInt -gt 7 -or [int]$NextGate -ne $expectedNextInt) {
+      throw "SYNCMERGE BLOCKED: NextGate ($NextGate) must sequentially follow Gate ($Gate)."
+    }
+    if (-not [string]::IsNullOrWhiteSpace($NextBranchName) -and $NextBranchName -notmatch ("^gate-{0}-.+" -f $NextGate)) {
+      throw "SYNCMERGE BLOCKED: NextBranchName ($NextBranchName) must match convention 'gate-$NextGate-*'."
+    }
+  }
+
   $st = Load-PipelineState
   $gs = Ensure-GateState $st $Gate
   if (-not $gs['pr_number']) {
-    throw "Gate $Gate has no recorded PR number in pipeline-state.json."
+    throw "SYNCMERGE BLOCKED: Gate $Gate has no recorded PR number in pipeline-state.json."
+  }
+  if ($gs['execution_mode'] -ne 'REAL_CODEX_CLI' -or $gs['outcome_category'] -ne 'MODEL_VERDICT_PASS' -or $gs['latest_verdict'] -ne 'PASS') {
+    throw "SYNCMERGE BLOCKED: Gate $Gate does not hold a verified REAL_CODEX_CLI PASS state."
   }
 
-  $prViewRaw = (& gh pr view $gs['pr_number'] --json number,url,state,mergedAt,mergeCommit,headRefOid 2>&1 | Out-String).Trim()
+  $reviewedBase = [string]$gs['base_sha']
+  $reviewedHead = [string]$gs['head_sha']
+  $expectedGovForSync = if ($Gate -eq '00') { $reviewedHead } else { $reviewedBase }
+  if ([string]::IsNullOrWhiteSpace($reviewedBase) -or [string]::IsNullOrWhiteSpace($reviewedHead)) {
+    throw "SYNCMERGE BLOCKED: Gate $Gate is missing reviewed base_sha or head_sha."
+  }
+  if ([string]$gs['governance_rule_sha'] -ne $expectedGovForSync) {
+    throw "SYNCMERGE BLOCKED: governance_rule_sha ($($gs['governance_rule_sha'])) does not match expected governance anchor ($expectedGovForSync)."
+  }
+
+  # Verify reviewedBase..reviewedHead in Git actually contains this gate's required deliverables and only allowed paths
+  $syncChangedRaw = (Invoke-Git @('diff', '--name-only', "$reviewedBase..$reviewedHead")).StdOut
+  $syncChanged = @($syncChangedRaw -split "`r?`n" | Where-Object { $_ -ne '' })
+  foreach ($scp in $syncChanged) {
+    $okPat = $false
+    foreach ($pat in $gateRule.allowed_path_patterns) {
+      if ($scp -match $pat) { $okPat = $true; break }
+    }
+    if (-not $okPat) {
+      throw "SYNCMERGE BLOCKED: Reviewed commit range contains path '$scp' outside Gate $Gate allowlist."
+    }
+  }
+  $reviewedTree = @(((Invoke-Git @('ls-tree', '-r', '--name-only', $reviewedHead)).StdOut) -split "`r?`n" | Where-Object { $_ -ne '' })
+  foreach ($reqDel in $gateRule.required_deliverables) {
+    if ($reviewedTree -notcontains $reqDel) {
+      throw "SYNCMERGE BLOCKED: Reviewed commit ($reviewedHead) is missing Gate $Gate required deliverable '$reqDel'."
+    }
+  }
+  foreach ($rf in $reviewedTree) {
+    foreach ($fpat in $gateRule.forbidden_existing_at_head_patterns) {
+      if ($rf -match $fpat) {
+        throw "SYNCMERGE BLOCKED: Reviewed commit ($reviewedHead) contains forbidden file '$rf' for Gate $Gate."
+      }
+    }
+  }
+  $reviewedGov = $expectedGovForSync
+
+  # Re-verify all 4 PASS review artifacts on disk (SHA256 + schema + JSONL telemetry)
+  $repPath = [string]$gs['latest_report_path']
+  $jsnPath = [string]$gs['latest_json_path']
+  $evtPath = [string]$gs['latest_events_path']
+  $logPath = [string]$gs['latest_log_path']
+  $hashes  = $gs['artifact_hashes']
+
+  foreach ($p in @($repPath, $jsnPath, $evtPath, $logPath)) {
+    if ([string]::IsNullOrWhiteSpace($p) -or -not (Test-Path -LiteralPath $p)) {
+      throw "SYNCMERGE BLOCKED: Missing mandatory review artifact '$p'."
+    }
+  }
+  if ($null -eq $hashes -or
+      (Get-FileHash -LiteralPath $repPath -Algorithm SHA256).Hash -ne $hashes['report_sha256'] -or
+      (Get-FileHash -LiteralPath $jsnPath -Algorithm SHA256).Hash -ne $hashes['verdict_sha256'] -or
+      (Get-FileHash -LiteralPath $evtPath -Algorithm SHA256).Hash -ne $hashes['events_sha256'] -or
+      (Get-FileHash -LiteralPath $logPath -Algorithm SHA256).Hash -ne $hashes['log_sha256']) {
+    throw 'SYNCMERGE BLOCKED: Review artifact SHA256 mismatch detected (tampered state or report file)!'
+  }
+
+  $recheck = Test-CodexTelemetryAndVerdict `
+    -VerdictJsonPath $jsnPath `
+    -EventsJsonlPath $evtPath `
+    -CodexLogPath $logPath `
+    -SchemaPath $schemaPath `
+    -ExpectedGate $Gate `
+    -ExpectedBaseSha $reviewedBase `
+    -ExpectedHeadSha $reviewedHead `
+    -ExpectedGovSha $reviewedGov `
+    -RequireRealTelemetry $true
+
+  if (-not $recheck.Ok -or $recheck.VerdictObj.verdict -ne 'PASS' -or $recheck.VerdictObj.evidence_status -ne 'SUFFICIENT') {
+    throw "SYNCMERGE BLOCKED: Independent PASS telemetry verification failed for Gate ${Gate}: $($recheck.Reason)"
+  }
+
+  # Query GitHub PR metadata and verify it belongs to THIS gate and THIS exact reviewed PASS SHA!
+  $prViewRaw = (& gh pr view $gs['pr_number'] --json number,url,state,mergedAt,mergeCommit,headRefName,headRefOid,baseRefName,baseRefOid 2>&1 | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0) {
+    throw "SYNCMERGE BLOCKED: Failed to query GitHub PR #$($gs['pr_number']): $prViewRaw"
+  }
   $prMeta = $prViewRaw | ConvertFrom-Json
+
+  if ($prMeta.baseRefName -ne 'main') {
+    throw "SYNCMERGE BLOCKED: PR #$($prMeta.number) baseRefName ($($prMeta.baseRefName)) is not 'main'."
+  }
+  if ($prMeta.headRefName -notmatch ("^gate-{0}(-|$)" -f $Gate)) {
+    throw "SYNCMERGE BLOCKED: PR #$($prMeta.number) headRefName ($($prMeta.headRefName)) does not belong to Gate $Gate ('gate-$Gate-*')."
+  }
+  if ($prMeta.headRefOid -ne $reviewedHead) {
+    throw "SYNCMERGE BLOCKED: PR #$($prMeta.number) headRefOid ($($prMeta.headRefOid)) does not match Gate $Gate reviewed PASS head_sha ($reviewedHead)!"
+  }
+  if ($prMeta.baseRefOid -ne $reviewedBase) {
+    throw "SYNCMERGE BLOCKED: PR #$($prMeta.number) baseRefOid ($($prMeta.baseRefOid)) does not match Gate $Gate reviewed PASS base_sha ($reviewedBase)!"
+  }
+
   if ($prMeta.state -ne 'MERGED') {
-    Write-Output "PR_STATUS: $($prMeta.state) (PR #$($prMeta.number) is not merged yet)"
+    Write-Output "PR_STATUS: $($prMeta.state) (PR #$($prMeta.number) for Gate $Gate is verified at headRefOid=$reviewedHead, awaiting PM merge)"
     exit 10
+  }
+
+  if ($null -eq $prMeta.mergeCommit -or [string]::IsNullOrWhiteSpace($prMeta.mergeCommit.oid)) {
+    throw "SYNCMERGE BLOCKED: PR #$($prMeta.number) reports MERGED without a valid mergeCommit.oid."
   }
 
   [void](Invoke-Git @('fetch', 'origin', 'main'))
   $remoteMain = (Invoke-Git @('rev-parse', 'origin/main')).StdOut
-  $mergeOid = $prMeta.mergeCommit.oid
+  $mergeOid = [string]$prMeta.mergeCommit.oid
   $anc = Invoke-Git @('merge-base', '--is-ancestor', $mergeOid, $remoteMain) -AllowFail
   if ($anc.ExitCode -ne 0) {
-    throw "PR #$($prMeta.number) reports MERGED ($mergeOid), but $mergeOid is not yet in origin/main ($remoteMain)."
+    throw "SYNCMERGE BLOCKED: PR #$($prMeta.number) mergeCommit ($mergeOid) is not an ancestor of origin/main ($remoteMain)."
   }
 
+  # Confirm every required deliverable of Gate $Gate exists on origin/main after merge
+  foreach ($deliv in $gateRule.required_deliverables) {
+    $delivCheck = Invoke-Git @('cat-file', '-e', "${remoteMain}:${deliv}") -AllowFail
+    if ($delivCheck.ExitCode -ne 0) {
+      throw "SYNCMERGE BLOCKED: Required Gate $Gate deliverable '$deliv' is missing on origin/main ($remoteMain)!"
+    }
+  }
+
+  $gs['pr_url'] = [string]$prMeta.url
+  $gs['pr_head_sha'] = [string]$prMeta.headRefOid
+  $gs['pr_base_sha'] = [string]$prMeta.baseRefOid
   $gs['merged'] = $true
   $gs['merged_commit_sha'] = $mergeOid
 
@@ -1277,6 +1411,6 @@ if ($Action -eq 'SyncMerge') {
   }
 
   Save-PipelineState $st
-  Write-Output "MERGED_VERIFIED: Gate $Gate PR #$($prMeta.number) merged at $mergeOid (origin/main=$remoteMain)"
+  Write-Output "MERGED_VERIFIED: Gate $Gate PR #$($prMeta.number) (headRefOid=$reviewedHead) merged at $mergeOid (origin/main=$remoteMain)"
   exit 0
 }

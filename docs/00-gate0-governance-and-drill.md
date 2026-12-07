@@ -34,7 +34,7 @@
 
 ---
 
-## 三、治理防竄改與零信任開 PR 機制（對應 `G00-001`、`G00-002` 強化設計）
+## 三、治理防竄改、零信任開 PR 與合併續關核驗機制（對應 `G00-001`～`G00-005` 強化設計）
 
 1. **無參數旁路之強制基準治理鎖定（解決 `G00-002`）**：
    - `scripts/review-gate.ps1` **不提供任何可跳過治理鎖之公開參數**（無 `-LockedGovernanceDir` 與無外部 `-CodexPath` 覆寫參數；Codex 執行檔路徑僅能由治理規則 `scripts/gate-rules.json` 之 `approved_codex_paths` 解析）。
@@ -49,6 +49,13 @@
    - **禁止僅憑可改寫之外部狀態檔開立 PR**：
      - 建議標準開 PR 入口為 `-Action ReviewAndOpenPR`（強制 `StubMode == 'None'`）：於**同一 `pwsh` 行程記憶體內**完成前置檢查、呼叫核准路徑之真實 Codex CLI、驗證 JSON Schema 與 JSONL 事件流（`thread_id` 非空、`input_tokens > 0`、`output_tokens > 0` 且 `agent_message` 裁決與 `verdict.json` 一致）取得 `PASS` 後，直接以記憶體內 `$inMemoryVerifiedPass` 推送分支並呼叫 `gh pr create`，最後反查遠端 `gh pr view` 核對 `headRefOid == reviewed_head_sha` 與 `baseRefOid == reviewed_base_sha`。
      - 若單獨呼叫 `-Action OpenPR`，腳本除了先重新執行前置檢查、核對 4 份審查產物之 SHA256、Schema 與 JSONL 事件流以立即攔截竄改或過期 `HEAD` 外，**絕不單憑磁碟檔案直接放行推送**，而是自動委派執行一次即時行程內 `ReviewAndOpenPR` 真實 Codex CLI 複驗，確保竄改本機 `pipeline-state.json` 或報告檔永遠無法觸發 `git push` 或 `gh pr create`。
+
+3. **`SyncMerge` 嚴格合併歸屬與治理防竄改核驗（解決 `G00-004`、`G00-005`）**：
+   - **四動作一致拒絕候選治理檔變更（`G00-005`）**：Gate 1–7 之基準治理鎖定區段對 `Review`、`OpenPR`、`ReviewAndOpenPR` 與 `SyncMerge` **一視同仁**檢查 `git diff origin/main..HEAD -- AGENTS.md schemas/... scripts/...`，只要候選分支修改任一鎖定治理檔，連同 `SyncMerge` 在內立即以 `GOVERNANCE TAMPER BLOCKED`（Exit `2`）阻斷。
+   - **`SyncMerge` 受審 `PASS` PR 精準綁定核驗（`G00-004`）**：`SyncMerge` 絕不盲信 `pipeline-state.json` 內的 `pr_number`，必須依序通過：
+     1. 重新驗證本關 4 份審查產物之 SHA256、鎖定 JSON Schema 與 JSONL 真實事件流確為本關（`gate == $Gate`）之 `REAL_CODEX_CLI` `PASS`，且 `reviewedBase..reviewedHead` 路徑與必要交付物完全符合本關規則；
+     2. 查詢 GitHub `gh pr view` 核對該 PR 之 `baseRefName == 'main'`、`headRefName` 符合本關分支慣例 `^gate-$Gate(-|$)`、**`headRefOid == reviewed_head_sha`** 且 **`baseRefOid == reviewed_base_sha`**（杜絕將 `pr_number` 指向其他已合併 PR 冒充過關）；
+     3. 確認 `mergeCommit.oid` 已進入 `origin/main` 且本關所有必要交付物均存在於 `origin/main`，並強制 `NextGate` 僅能依序遞增（`Gate + 1`）。
 
 ---
 
@@ -72,6 +79,9 @@
 | **TEST-C3** | `STUB_TEST` | `-StubMode SimulateTimeout`（模擬逾時） | `CLI_EXECUTION_ERROR`（Exit `3`） | 通過攔截（Exit `3`）<br>`stub-runner-data\reports\gate-01-round4.md`<br>SHA256: `4D1DC271600F88A05C6CD3776C74639AF53B637A4F8BDD801093476FBF77F19F` |
 | **TEST-C4/C5** | `STUB_TEST` | `-StubMode ValidPass` 後呼叫 `-Action OpenPR` | `OpenPR` 拒絕 `STUB_TEST` 裁決 | 通過攔截（`TEST_C5_STUB_OPENPR_BLOCKED=True`）<br>`stub-runner-data\reports\gate-01-round5.md`<br>SHA256: `14472B63F1EB2765C25C3AB16DA8B4DC5417D145A1ED2ED0905E08D075830375` |
 | **TEST-C6** | 竄改防弊 | 手動竄改磁碟 `pipeline-state.json` 將 `STUB_TEST` 偽造為 `REAL_CODEX_CLI` 後呼叫 `-Action OpenPR` | 由 `origin/main` 提取之鎖定腳本交叉核驗 `.codex.log`／`.events.jsonl` 失敗並攔截 | 通過攔截（`TEST_C6_FORGED_STATE_BLOCKED=True`，拋出 `Independent telemetry & verdict verification failed`） |
+| **TEST-SM1** | 竄改防弊 | Gate 1 候選分支偷改 `AGENTS.md` 時呼叫 `-Action SyncMerge` | `PRECHECK_FAILED`（Exit `2`，`GOVERNANCE TAMPER BLOCKED (SyncMerge)`） | 通過攔截（Exit `2`）<br>`runner-data\reports\syncmerge-security-tests.log`<br>SHA256: `F12B10A4CF8F2B6DF11D957780A28BDB3072A898E4080966863E4124DD868FB5` |
+| **TEST-SM2** | 竄改防弊 | 竄改 `pipeline-state.json` 填入偽造 `pr_number` 與 `REAL_CODEX_CLI` 後呼叫 `-Action SyncMerge` | 鎖定腳本重驗 `PASS` 事件流與 PR 綁定失敗並攔截 | 通過攔截（`TEST_SM2_FORGED_PR_STATE_BLOCKED=True`，詳見上方 `syncmerge-security-tests.log`） |
+| **TEST-SM3** | 跨關防弊 | 呼叫 `-Action SyncMerge -Gate 01 -NextGate 03` 嘗試跳關 | 拒絕非連續關卡推進 | 通過攔截（`TEST_SM3_SKIP_GATE_BLOCKED=True`，詳見上方 `syncmerge-security-tests.log`） |
 
 ### 4.2 真實 Codex CLI（`REAL_CODEX_CLI`）端對端「送審 → `BLOCK` → 修正新 `HEAD` → 重審 `PASS` → `HEAD` 變動失效」演練
 
