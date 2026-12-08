@@ -137,7 +137,7 @@
 | `E` | `notify_retry_key` | 純文字 `@` | **本表主鍵（PK，全表唯一）**：本次嘗試使用之小寫 UUID v4（`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`） |
 | `F` | `result_type` | 純文字 `@` | 嚴格屬於 **`{"SUCCESS", "FAILED", "UNKNOWN_LOCKED"}`** |
 | `G` | `http_status` | 純文字 `@` | HTTP 狀態碼字串（`"200"`、`"409"`、`"400"`、`"401"`、`"403"`、`"404"`、`"429"`、`"500"` 等 `^[1-5][0-9]{2}$`）或 `"NETWORK_EXCEPTION"` / `"EXEC_TERMINATED_RECOVERY"` |
-| `H` | `detail_message` | 純文字 `@` | 脫敏摘要說明（`1..500` 字元；**嚴禁記錄 Access Token、Authorization Header、投保個資或末五碼**） |
+| `H` | `detail_message` | 純文字 `@` | **固定白名單安全常數模板字串**（`1..120` ASCII 字元，嚴格限於第 5.2 節定義之固定常數模板，**絕不串接任何外部 HTTP 回應原文 `message`/`id`、例外 `err.message`、Access Token、Authorization Header、投保個資或末五碼**） |
 
 ---
 
@@ -1103,11 +1103,11 @@
     ```
 - **HTTP 狀態碼與非 JSON／異常本體至 `TAB-03`／`TAB-04` 之唯一決定性映射（HTTP 狀態碼優先鐵律）**：
   - **為什麼必須以 HTTP 狀態碼為唯一投遞狀態判準**：一旦 LINE 回傳 HTTP `200` 或 `409`，代表訊息已獲 LINE 伺服器受理投遞；即使回應本體為空字串、非 JSON 或不符合 `LinePushAcceptedBody`，**絕不可因本體解析失敗而誤判為 `FAILED_RETRYABLE`**（否則重試將發送第 2 則訊息違反 `INV-07` 至多一次保證）。
-  - **五類完整映射表**：
-    1. **HTTP `200` 或 HTTP `409`（不論本體是否為合法 JSON）** → `TAB-03.notify_state = "SENT"`、寫入 `notified_at`（`iso24`）；`TAB-04.result_type = "SUCCESS"`、`http_status = String(code)`；若本體可解析為 `LinePushAcceptedBody` 且 `sentMessages[0].id` 匹配 `^[A-Za-z0-9_-]{1,64}$`，`detail_message = "LINE push accepted (msg_id=" + id + ")"`，否則固定寫入 `"LINE push accepted (HTTP " + code + ")"`。
-    2. **HTTP `400`、`401`、`403`、`404`（明確拒絕受理、保證 `0` 則投遞）** → `TAB-03.notify_state = "FAILED_RETRYABLE"`、`notified_at = ""`；`TAB-04.result_type = "FAILED"`、`http_status = String(code)`；若本體可解析為 `LinePushErrorBody`，取 `parsed.message` 移除控制字元並截斷至 `<= 200` 字元組成 `"LINE rejected: " + sanitizedMsg`，若本體為空或非 JSON／不符 Schema 則固定寫入 `"LINE rejected (HTTP " + code + ", non-JSON or empty body)"`。
+  - **五類完整映射表（零外部字串落盤鐵律：`TAB-04.detail_message` 與 `TAB-03.admin_action_result` 100% 僅由內部固定常數模板與 3 位數整數 `code` 組成，完全丟棄外部回應 `message`/`details`/`id` 與例外 `err.message` 原文，從結構上杜絕任何憑證或敏感內容落盤）**：
+    1. **HTTP `200` 或 HTTP `409`（不論本體是否為合法 JSON）** → `TAB-03.notify_state = "SENT"`、寫入 `notified_at`（`iso24`）；`TAB-04.result_type = "SUCCESS"`、`http_status = String(code)`；若本體通過 `LinePushAcceptedBody` JSON Schema 驗證則固定寫入 `detail_message = "LINE push accepted (HTTP " + code + ", valid JSON ack)"`，否則固定寫入 `"LINE push accepted (HTTP " + code + ", non-JSON or empty ack)"`。
+    2. **HTTP `400`、`401`、`403`、`404`（明確拒絕受理、保證 `0` 則投遞）** → `TAB-03.notify_state = "FAILED_RETRYABLE"`、`notified_at = ""`；`TAB-04.result_type = "FAILED"`、`http_status = String(code)`；若本體通過 `LinePushErrorBody` JSON Schema 驗證則丟棄外部 `parsed.message` 原文並固定寫入 `detail_message = "LINE rejected pre-delivery (HTTP " + code + ", JSON error body discarded)"`，若本體為空或非 JSON／不符 Schema 則固定寫入 `"LINE rejected pre-delivery (HTTP " + code + ", non-JSON or empty body)"`。
     3. **HTTP `429`、`5xx` 或其他未列 HTTP 狀態碼（不論本體是否為 JSON）** → `TAB-03.notify_state = "UNKNOWN_LOCKED"`、`notified_at = ""`；`TAB-04.result_type = "UNKNOWN_LOCKED"`、`http_status = String(code)`、`detail_message = "LINE uncertain outcome locked (HTTP " + code + ")"`（永久禁止重送，`INV-07`）。
-    4. **`UrlFetchApp.fetch` 拋出網路／執行期例外** → `TAB-03.notify_state = "UNKNOWN_LOCKED"`、`notified_at = ""`；`TAB-04.result_type = "UNKNOWN_LOCKED"`、`http_status = "NETWORK_EXCEPTION"`、`detail_message = "LINE push network/runtime exception; locked against retry"`。
+    4. **`UrlFetchApp.fetch` 拋出網路／執行期例外（丟棄 `err.message` 原文）** → `TAB-03.notify_state = "UNKNOWN_LOCKED"`、`notified_at = ""`；`TAB-04.result_type = "UNKNOWN_LOCKED"`、`http_status = "NETWORK_EXCEPTION"`、`detail_message = "LINE push network/runtime exception; locked against retry"`。
     5. **撞上 GAS `360s` 執行硬限中斷後由後續行程步驟 0 無外呼補償收斂** → `TAB-03.notify_state = "UNKNOWN_LOCKED"`、`notified_at = ""`；`TAB-04.result_type = "UNKNOWN_LOCKED"`、`http_status = "EXEC_TERMINATED_RECOVERY"`、`detail_message = "Recovered interrupted SENDING claim; locked against retry"`。
 
 ---
