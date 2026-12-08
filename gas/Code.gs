@@ -456,7 +456,7 @@ function createHikingClubApp(customEnv) {
   // GAS-09: Whitelist Projection, NameMasker & Structural Output Assertion Gate
   // =========================================================================
 
-  var FORBIDDEN_KEY_SET = {};
+  var FORBIDDEN_KEY_SET = Object.create(null);
   for (var fki = 0; fki < HIKING_CLUB_CONSTANTS.FORBIDDEN_RESPONSE_KEYS.length; fki++) {
     FORBIDDEN_KEY_SET[HIKING_CLUB_CONSTANTS.FORBIDDEN_RESPONSE_KEYS[fki]] = true;
   }
@@ -724,7 +724,7 @@ function createHikingClubApp(customEnv) {
   }
 
   function buildRowCells(valuesArray, intColIndexList) {
-    var intSet = {};
+    var intSet = Object.create(null);
     for (var i = 0; i < intColIndexList.length; i++) intSet[intColIndexList[i]] = true;
     var out = [];
     for (var c = 0; c < valuesArray.length; c++) {
@@ -738,7 +738,7 @@ function createHikingClubApp(customEnv) {
     if (!ss || !Array.isArray(ss.sheets)) {
       throw new AppError("STORAGE_OR_INTERNAL_ERROR", "無法讀取私密試算表結構。");
     }
-    var byTitle = {};
+    var byTitle = Object.create(null);
     for (var i = 0; i < ss.sheets.length; i++) {
       var sh = ss.sheets[i];
       if (sh && sh.properties && sh.properties.title) {
@@ -1199,7 +1199,7 @@ function createHikingClubApp(customEnv) {
     ) {
       throw new AppError("STORAGE_OR_INTERNAL_ERROR", "私密 Drive 冷檔陣列筆數校驗不符。");
     }
-    var seen = {};
+    var seen = Object.create(null);
     for (var i = 0; i < arr.length; i++) {
       var item = arr[i];
       if (typeof item !== "string" || !REGEX.BASE64_SHA256.test(item) || seen[item]) {
@@ -1444,7 +1444,7 @@ function createHikingClubApp(customEnv) {
   }
 
   function findCasLockProtectedRanges(tabsMeta) {
-    var mapByUuid = {};
+    var mapByUuid = Object.create(null);
     var allList = [];
     var tabNames = Object.keys(tabsMeta);
     for (var t = 0; t < tabNames.length; t++) {
@@ -2267,7 +2267,7 @@ function createHikingClubApp(customEnv) {
 
   function evaluateCallerMembershipInsideLock(cfg, allPropsCache, memTable, callerSub) {
     var matchedRows = [];
-    var allLineSubs = {};
+    var allLineSubs = Object.create(null);
     var duplicateSubFound = false;
 
     for (var i = 0; i < memTable.rows.length; i++) {
@@ -2997,7 +2997,7 @@ function createHikingClubApp(customEnv) {
     var tabsMeta = getSpreadsheetMeta(cfg.SPREADSHEET_ID);
     var casLocks = findCasLockProtectedRanges(tabsMeta);
     var claims = listCmdClaims(allPropsCache);
-    var activeClaimUuids = {};
+    var activeClaimUuids = Object.create(null);
 
     if (claims.length > 0) {
       var actTable0 = loadActivitiesTable(cfg.SPREADSHEET_ID, tabsMeta);
@@ -3101,7 +3101,7 @@ function createHikingClubApp(customEnv) {
   function cleanupOrphanColdFilesInsideLock(allProps) {
     var drive = getDriveApp();
     if (!drive) return;
-    var activeColdFileIdsByMember = {};
+    var activeColdFileIdsByMember = Object.create(null);
     var memberCount = 0;
     var propKeys = Object.keys(allProps);
     for (var i = 0; i < propKeys.length; i++) {
@@ -3848,7 +3848,7 @@ function createHikingClubApp(customEnv) {
   // =========================================================================
 
   function validateAllowedKeysOnly(obj, allowedKeys) {
-    var allowSet = {};
+    var allowSet = Object.create(null);
     for (var i = 0; i < allowedKeys.length; i++) allowSet[allowedKeys[i]] = true;
     var keys = Object.keys(obj);
     for (var j = 0; j < keys.length; j++) {
@@ -3962,15 +3962,20 @@ function createHikingClubApp(customEnv) {
         }
       }
 
-      var stripSet = {};
+      var stripSet = Object.create(null);
       for (var sk = 0; sk < HIKING_CLUB_CONSTANTS.STRIPPED_UNTRUSTED_KEYS.length; sk++) {
         stripSet[HIKING_CLUB_CONSTANTS.STRIPPED_UNTRUSTED_KEYS[sk]] = true;
       }
-      var req = {};
+      var req = Object.create(null);
       for (var pk = 0; pk < rawKeys.length; pk++) {
         var prop = rawKeys[pk];
         if (!stripSet[prop]) {
-          req[prop] = raw[prop];
+          Object.defineProperty(req, prop, {
+            value: raw[prop],
+            enumerable: true,
+            configurable: true,
+            writable: true
+          });
         }
       }
 
@@ -4216,17 +4221,28 @@ function createHikingClubApp(customEnv) {
       HIKING_CLUB_CONSTANTS.TABS.NOTIFICATIONS
     ];
 
-    // Enforce Restricted (PRIVATE / NONE) file-level sharing if accessible via DriveApp
+    // Enforce and verify Restricted (PRIVATE / NONE) file-level sharing — Fail-Closed on any failure (G06-002)
+    var drive = getDriveApp();
+    if (!drive || typeof drive.getFileById !== "function" || !drive.Access || !drive.Permission) {
+      throw new AppError("STORAGE_OR_INTERNAL_ERROR", "DriveApp 服務不可用，無法設定與驗證試算表私密存取權限。");
+    }
+    var ssFile;
     try {
-      var drive = getDriveApp();
-      if (drive && typeof drive.getFileById === "function" && drive.Access && drive.Permission) {
-        var ssFile = drive.getFileById(cfg.SPREADSHEET_ID);
-        if (ssFile && typeof ssFile.setSharing === "function") {
-          ssFile.setSharing(drive.Access.PRIVATE, drive.Permission.NONE);
-        }
+      ssFile = drive.getFileById(cfg.SPREADSHEET_ID);
+      if (!ssFile || typeof ssFile.setSharing !== "function") {
+        throw new Error("Missing Drive file handle or setSharing");
       }
+      ssFile.setSharing(drive.Access.PRIVATE, drive.Permission.NONE);
     } catch (_shareErr) {
-      // Owner restriction check continues below
+      throw new AppError("STORAGE_OR_INTERNAL_ERROR", "設定私密試算表受限權限（PRIVATE / NONE）失敗，中止建表初始化。");
+    }
+    if (
+      typeof ssFile.getSharingAccess !== "function" ||
+      typeof ssFile.getSharingPermission !== "function" ||
+      ssFile.getSharingAccess() !== drive.Access.PRIVATE ||
+      ssFile.getSharingPermission() !== drive.Permission.NONE
+    ) {
+      throw new AppError("STORAGE_OR_INTERNAL_ERROR", "私密試算表分享狀態查驗未達 PRIVATE / NONE，中止建表初始化。");
     }
 
     var tabsMeta = getSpreadsheetMeta(cfg.SPREADSHEET_ID);
@@ -4307,7 +4323,7 @@ function createHikingClubApp(customEnv) {
       });
 
       // Column-wide numberFormat ("@" for text columns, "0" for integer columns) across all data rows
-      var intColSet = {};
+      var intColSet = Object.create(null);
       for (var ic = 0; ic < td.intCols.length; ic++) intColSet[td.intCols[ic]] = true;
       for (var col = 0; col < td.headers.length; col++) {
         var fmt = intColSet[col]
@@ -4399,22 +4415,42 @@ function createHikingClubApp(customEnv) {
 
     batchUpdateSpreadsheet(cfg.SPREADSHEET_ID, setupReqs);
 
-    // Deduplicate and install ONLY the 2 installable triggers: onSpreadsheetEditInstalled & onCompensationTick
+    // Deduplicate and install ONLY the 2 installable triggers — Fail-Closed if trigger installation or post-check fails (G06-003)
+    var sa = getScriptApp();
+    if (
+      !sa ||
+      typeof sa.getProjectTriggers !== "function" ||
+      typeof sa.deleteTrigger !== "function" ||
+      typeof sa.newTrigger !== "function"
+    ) {
+      throw new AppError("STORAGE_OR_INTERNAL_ERROR", "ScriptApp 觸發器服務不可用，中止建表初始化。");
+    }
     var triggerCount = 0;
     try {
-      var sa = getScriptApp();
-      if (sa && typeof sa.getProjectTriggers === "function") {
-        var existing = sa.getProjectTriggers();
-        for (var ti = 0; ti < existing.length; ti++) {
-          sa.deleteTrigger(existing[ti]);
-        }
-        var ssObj = getSpreadsheetApp().openById(cfg.SPREADSHEET_ID);
-        sa.newTrigger("onSpreadsheetEditInstalled").forSpreadsheet(ssObj).onEdit().create();
-        sa.newTrigger("onCompensationTick").timeBased().everyMinutes(5).create();
-        triggerCount = 2;
+      var existing = sa.getProjectTriggers();
+      for (var ti = 0; ti < existing.length; ti++) {
+        sa.deleteTrigger(existing[ti]);
       }
+      var ssObj = getSpreadsheetApp().openById(cfg.SPREADSHEET_ID);
+      sa.newTrigger("onSpreadsheetEditInstalled").forSpreadsheet(ssObj).onEdit().create();
+      sa.newTrigger("onCompensationTick").timeBased().everyMinutes(5).create();
+      var installedList = sa.getProjectTriggers();
+      var hasEditTrig = false;
+      var hasTickTrig = false;
+      for (var vi = 0; vi < installedList.length; vi++) {
+        var fnName =
+          typeof installedList[vi].getHandlerFunction === "function"
+            ? installedList[vi].getHandlerFunction()
+            : installedList[vi].handlerFunction;
+        if (fnName === "onSpreadsheetEditInstalled") hasEditTrig = true;
+        if (fnName === "onCompensationTick") hasTickTrig = true;
+      }
+      if (installedList.length !== 2 || !hasEditTrig || !hasTickTrig) {
+        throw new Error("Post-install trigger verification mismatch");
+      }
+      triggerCount = installedList.length;
     } catch (_trigErr) {
-      // If invoked in unit-test mode without ScriptApp trigger service, report 0
+      throw new AppError("STORAGE_OR_INTERNAL_ERROR", "安裝或核驗雙安裝型觸發器失敗，中止建表初始化。");
     }
 
     return {

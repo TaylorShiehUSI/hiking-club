@@ -6,7 +6,7 @@
   var defaultConfig = {
     LIFF_ID: "2013051274-JUk5VG8s",
     GAS_EXEC_URL: "https://script.google.com/macros/s/AKfycbwz4IGvyYZjoDn6gMV6mBsq8StcoF-uqw5MdJLBb2-ean0GhD2zlLSI1LGY4e3B9O6TCQ/exec",
-    FRONTEND_BUILD_SHA: "gate-06-rc1"
+    FRONTEND_BUILD_SHA: "fe-sha256-7ee3d744375723b4"
   };
   var merged = root.HIKING_CLUB_CONFIG
     ? Object.assign({}, defaultConfig, root.HIKING_CLUB_CONFIG)

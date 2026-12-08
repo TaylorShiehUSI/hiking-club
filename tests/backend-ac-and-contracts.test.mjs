@@ -92,6 +92,36 @@ test("GAS-10, AC-06a & G05-002/006: Sheet initialization, hard protections, trig
   assert.equal(healthOverlong.status, "error");
   assert.equal(healthOverlong.backend_version, "unconfigured");
   assert.equal(healthOverlong.error.code, "STORAGE_OR_INTERNAL_ERROR");
+  h.scriptProps.APP_BUILD_VERSION = h.buildVersion;
+
+  // G06-001: Prototype-chain property names ("constructor", "toString", "valueOf", "hasOwnProperty", "__proto__") MUST NOT be silently stripped or allowed!
+  for (const protoPayload of [
+    '{"action":"public_query","constructor":"unexpected"}',
+    '{"action":"public_query","toString":"unexpected"}',
+    '{"action":"public_query","valueOf":1}',
+    '{"action":"public_query","hasOwnProperty":true}',
+    '{"action":"public_query","__proto__":{"polluted":1}}'
+  ]) {
+    const protoRes = h.callPost(protoPayload);
+    assert.equal(protoRes.status, "error");
+    assert.equal(protoRes.error.code, "INVALID_INPUT");
+  }
+
+  // G06-002: initializeSpreadsheetAndTriggers MUST fail-closed (never return initialized: true) if setSharing(PRIVATE, NONE) throws or fails verification
+  const origGetFileById = h.env.DriveApp.getFileById;
+  h.env.DriveApp.getFileById = () => {
+    throw new Error("Simulated Drive setSharing permission error");
+  };
+  assert.throws(() => h.app.initializeSpreadsheetAndTriggers(), /私密試算表/);
+  h.env.DriveApp.getFileById = origGetFileById;
+
+  // G06-003: initializeSpreadsheetAndTriggers MUST fail-closed (never return initialized: true) if dual trigger installation fails
+  const origNewTrigger = h.env.ScriptApp.newTrigger;
+  h.env.ScriptApp.newTrigger = () => {
+    throw new Error("Simulated trigger quota/permission failure");
+  };
+  assert.throws(() => h.app.initializeSpreadsheetAndTriggers(), /雙安裝型觸發器/);
+  h.env.ScriptApp.newTrigger = origNewTrigger;
 });
 
 test("AC-01a, AC-01b, AC-04a, AC-04b & G05-003: Activity queries, stats, Closed fallback, empty table, Unicode masking & float rejection", () => {
