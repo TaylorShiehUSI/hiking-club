@@ -4,9 +4,9 @@
 (function (root) {
   "use strict";
   var defaultConfig = {
-    LIFF_ID: "PENDING_LIFF_ID_CONFIG",
-    GAS_EXEC_URL: "https://script.google.com/macros/s/AKfycbxspT47HmhHcShxVeH2W2gNXtwaoVAf1W-4bTUjVb5gpSsCFt92D0NhlhXJmh26E6V3zA/exec",
-    FRONTEND_BUILD_SHA: "gate-06-dev"
+    LIFF_ID: "2013051274-JUk5VG8s",
+    GAS_EXEC_URL: "https://script.google.com/macros/s/AKfycbwz4IGvyYZjoDn6gMV6mBsq8StcoF-uqw5MdJLBb2-ean0GhD2zlLSI1LGY4e3B9O6TCQ/exec",
+    FRONTEND_BUILD_SHA: "gate-06-rc1"
   };
   var merged = root.HIKING_CLUB_CONFIG
     ? Object.assign({}, defaultConfig, root.HIKING_CLUB_CONFIG)

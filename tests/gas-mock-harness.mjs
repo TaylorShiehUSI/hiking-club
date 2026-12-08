@@ -245,7 +245,12 @@ export function createGasTestHarness(options = {}) {
     },
     LockService: {
       getScriptLock: () => ({
-        waitLock: (_ms) => lockAvailable,
+        waitLock: (_ms) => {
+          if (!lockAvailable) {
+            throw new Error("Could not obtain lock within 30000 milliseconds.");
+          }
+          return undefined; // Matches real GAS Lock.waitLock() void return
+        },
         releaseLock: () => {}
       })
     },
@@ -263,6 +268,16 @@ export function createGasTestHarness(options = {}) {
       },
       getFiles: () => {
         const active = Array.from(driveFiles.values()).filter((f) => !f.trashed);
+        let idx = 0;
+        return {
+          hasNext: () => idx < active.length,
+          next: () => makeDriveFileHandle(active[idx++])
+        };
+      },
+      searchFiles: (_query) => {
+        const active = Array.from(driveFiles.values()).filter(
+          (f) => !f.trashed && f.name.includes("member-consumed-")
+        );
         let idx = 0;
         return {
           hasNext: () => idx < active.length,

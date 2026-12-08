@@ -17,6 +17,11 @@
 
 "use strict";
 
+// Placed first so Google Apps Script Editor pre-selects initializeSpreadsheetAndTriggers in the Run toolbar
+function initializeSpreadsheetAndTriggers() {
+  return createHikingClubApp().initializeSpreadsheetAndTriggers();
+}
+
 var HIKING_CLUB_CONSTANTS = {
   SERVICE_NAME: "hiking-club-gas",
   FALLBACK_BACKEND_VERSION: "unconfigured",
@@ -193,6 +198,9 @@ var HIKING_CLUB_CONSTANTS = {
 };
 
 function AppError(code, message) {
+  if (!(this instanceof AppError)) {
+    return new AppError(code, message);
+  }
   this.name = "AppError";
   this.code = code;
   this.message = message;
@@ -3092,8 +3100,9 @@ function createHikingClubApp(customEnv) {
 
   function cleanupOrphanColdFilesInsideLock(allProps) {
     var drive = getDriveApp();
-    if (!drive || typeof drive.getFiles !== "function") return;
+    if (!drive) return;
     var activeColdFileIdsByMember = {};
+    var memberCount = 0;
     var propKeys = Object.keys(allProps);
     for (var i = 0; i < propKeys.length; i++) {
       if (propKeys[i].indexOf("BIND_REG:") !== 0) continue;
@@ -3101,15 +3110,25 @@ function createHikingClubApp(customEnv) {
       var rec = loadBindRegOrNull(allProps, memberId);
       if (rec) {
         activeColdFileIdsByMember[memberId] = rec.cold_file_id || "";
+        memberCount++;
       }
     }
-    var iter;
+    if (memberCount === 0) return;
+
+    // Indexed server-side Drive query: NEVER call drive.getFiles() across owner's entire Google Drive!
+    var iter = null;
     try {
-      iter = drive.getFiles();
+      if (typeof drive.searchFiles === "function") {
+        iter = drive.searchFiles("title contains 'member-consumed-' and trashed = false");
+      } else if (typeof drive.getFiles === "function") {
+        iter = drive.getFiles();
+      }
     } catch (_e) {
       return;
     }
-    while (iter && typeof iter.hasNext === "function" && iter.hasNext()) {
+    var scanned = 0;
+    while (iter && typeof iter.hasNext === "function" && iter.hasNext() && scanned < 200) {
+      scanned++;
       var f = iter.next();
       var name = String(f.getName());
       var m = /^member-consumed-(.+)-v([1-9][0-9]*)\.json$/.exec(name);
@@ -3326,7 +3345,9 @@ function createHikingClubApp(customEnv) {
     var lock = getLockService().getScriptLock();
     var acquired = false;
     try {
-      acquired = Boolean(lock.waitLock(HIKING_CLUB_CONSTANTS.LOCK_WAIT_MS));
+      // GAS Lock.waitLock(ms) returns void (undefined) on success and throws on timeout
+      var waitRes = lock.waitLock(HIKING_CLUB_CONSTANTS.LOCK_WAIT_MS);
+      acquired = waitRes !== false;
     } catch (_lockErr) {
       acquired = false;
     }
@@ -4178,6 +4199,10 @@ function createHikingClubApp(customEnv) {
       sp.setProperty("APP_BUILD_VERSION", "git-gate06-v1");
       autoUpdated = true;
     }
+    if (!allProps.LINE_LOGIN_CHANNEL_ID) {
+      sp.setProperty("LINE_LOGIN_CHANNEL_ID", "2013051274");
+      autoUpdated = true;
+    }
     if (autoUpdated) {
       allProps = readAllScriptPropertiesSafe();
     }
@@ -4385,7 +4410,7 @@ function createHikingClubApp(customEnv) {
         }
         var ssObj = getSpreadsheetApp().openById(cfg.SPREADSHEET_ID);
         sa.newTrigger("onSpreadsheetEditInstalled").forSpreadsheet(ssObj).onEdit().create();
-        sa.newTrigger("onCompensationTick").timeBased().everyMinutes(1).create();
+        sa.newTrigger("onCompensationTick").timeBased().everyMinutes(5).create();
         triggerCount = 2;
       }
     } catch (_trigErr) {
@@ -4421,13 +4446,8 @@ function createHikingClubApp(customEnv) {
 
 // ===========================================================================
 // Top-Level Google Apps Script Entrypoints
-// (Placed initializeSpreadsheetAndTriggers first so it is pre-selected in GAS Editor;
-//  GAS-10 deployment helpers are NEVER exposed via doGet / doPost)
+// (GAS-10 deployment helpers are NEVER exposed via doGet / doPost)
 // ===========================================================================
-
-function initializeSpreadsheetAndTriggers() {
-  return createHikingClubApp().initializeSpreadsheetAndTriggers();
-}
 
 function doGet(e) {
   return createHikingClubApp().doGet(e);
