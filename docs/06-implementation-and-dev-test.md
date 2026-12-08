@@ -1,6 +1,6 @@
 # Gate 6 — 系統實作、自動化契約／故障注入測試與隔離雲端測試環境開發實測紀錄
 
-> **目前專案狀態聲明**：本文件記錄依已合併入 `main`（基線 `16b515d6a6077e7cf3c466a673f0acd7791e5992`）之 Gate 1–5 規格所完成之前後端與試算表建表程式實作、自動化單元／JSON Schema 契約無漂移／跨儲存區故障注入測試結果，以及真實隔離雲端測試環境（LINE 測試 LIFF、GAS Web App 部署 `@7` 與受限私密測試 Google 試算表）含真實 LINE OIDC 驗章寫入與觸發器對帳推播之合成資料開發實測紀錄。**截至本文件提交時，Gate 6 處於「程式碼與隔離測試環境開發測試完成、送審中」狀態；Gate 7（合併入 `main` 後正式版本之全驗收清單雲端與手機 LINE 端對端實測驗收）仍屬「待執行／未驗收」狀態**，絕不宣稱已完成最終生產驗收。全儲存庫、測試夾具、隨附工作樹外證據與本報告均 **100% 使用合成測試資料或經完整脫敏遮罩，不含任何真實個資、密鑰、`line_sub`、`bind_sig` 或 Access Token**，亦未修改任何鎖定之治理檔案。
+> **目前專案狀態聲明**：本文件記錄依已合併入 `main`（Gate 5 基線 `16b515d6a6077e7cf3c466a673f0acd7791e5992` 及前次 Gate 6 PR #8 合併點 `76ed35093cbf7a7bdda09fc1deb05e109a05a989`）之規格所完成之前後端與試算表建表程式實作、於 Gate 7 雙 Google 帳號實測發現並依 `AGENTS.md` 第 2 節退回 Gate 6 修復之硬保護範圍「事後新增共用編輯者權限剝除、8 組唯一規則名稱／分頁／座標／零豁免洞一對一 Fail-Closed 檢核（`G06-007`）與擁有者私密脫敏巡檢軌跡輸出（`G06-008`）」及 `Registrations` 列舉欄位 Fail-Closed 檢核強化、自動化測試結果，以及真實隔離雲端測試環境（GAS Web App 部署 `@12`）開發實測紀錄。**截至本文件提交時，Gate 6 修正分支處於「程式碼修復與雲端 `@12` 驗證完成、送審中」狀態；Gate 7（合併後正式版本之最終端對端驗收）仍屬「待重驗／未結案」狀態**。全儲存庫、測試夾具、隨附工作樹外證據與本報告均 **100% 使用合成測試資料或經完整脫敏遮罩，不含任何真實個資、密鑰、`line_sub`、`bind_sig` 或 Access Token**，亦未修改任何鎖定之治理檔案。
 
 ---
 
@@ -8,16 +8,16 @@
 
 ### 1.1 實作檔案與模組一對一追溯及 SHA-256 清單
 
-本分支程式碼定版提交為 `CODE_COMMIT_SHA = 4f6b7fdedc9cee78c94c6ffcb3ef24a2a6728655`（後續提交僅更新本說明文件 `docs/06-implementation-and-dev-test.md`，執行 `git diff 4f6b7fdedc9cee78c94c6ffcb3ef24a2a6728655..HEAD -- index.html assets/ gas/ tests/ package.json .gitignore` 為完全空差異，確保工作樹受審 `HEAD` 內所有程式碼與測試檔之 SHA-256 與雲端線上運行版本 `100%` 逐位元一致）：
+本修正分支程式碼定版提交為 `CODE_COMMIT_SHA = 414e146314bae4715d92a1e20807df8c1f1efd7e`（後續提交僅更新本說明文件 `docs/06-implementation-and-dev-test.md`，執行 `git diff 414e146314bae4715d92a1e20807df8c1f1efd7e..HEAD -- index.html assets/ gas/ tests/ package.json .gitignore` 為完全空差異，確保工作樹受審 `HEAD` 內所有程式碼與測試檔之 SHA-256 與雲端線上運行版本 `@12` `100%` 逐位元一致）：
 
-| 交付檔案路徑 | 對應 Gate 4–5 模組 | 工作樹 `HEAD` 檔案 SHA-256（LF 正規化／原始一致） | 雲端部署對應核驗結果 |
+| 交付檔案路徑 | 對應 Gate 4–5 模組 | 工作樹 `HEAD` 檔案 LF SHA-256 | 雲端部署對應核驗結果 |
 | :--- | :--- | :--- | :--- |
-| `gas/Code.gs` | `GAS-01` ～ `GAS-10` 權威後端與雙安裝型觸發器 | `5cbe2b11c40eee1a4891f30b034b906804cb3fca0c6cbba5adec5808631d9125` | 與 GAS API `GET /v1/projects/.../content?versionNumber=7` 之 `Code.gs` LF SHA-256 **完全一致**；線上 `backend_version` 回傳 `gas-5cbe2b11c40e-v7`。 |
-| `gas/appsscript.json` | GAS V8 執行環境、Advanced `Sheets` v4 與最小權限宣告 | `37855f043534cab13c3e5ef5d33e1309c3683b60c6b54b266248af7581651347` | 與 GAS API `versionNumber=7` 之 `appsscript.json` LF SHA-256 **完全一致**。 |
-| `index.html` | `FE-01` ～ `FE-05` 單頁視圖結構（無自助取消鈕） | `31346be5eb3288bf75e72559b7a901f2c20289c5af5e2646a133383e6b445415` | 與線上 GitHub Pages `GET /hiking-club/index.html` SHA-256 **完全一致**。 |
-| `assets/app.js` | `FE-01` ～ `FE-05` LIFF 啟動、API 通訊、純文字防 XSS 與表單清敏控制器 | `5b479ee79e9ba374181dc3a9a15f5aec4a5452721838fca4bf2ca03fade343f4` | 與線上 GitHub Pages `GET /hiking-club/assets/app.js` SHA-256 **完全一致**。 |
-| `assets/styles.css` | 手機優先響應式樣式表 | `ea673e302165af4ca3321aca0e8ad14fb71dbe4274dcb8a3711ab9ae3c640100` | 與線上 GitHub Pages `GET /hiking-club/assets/styles.css` SHA-256 **完全一致**。 |
-| `assets/config.js` | `FE-01` 公開端點與前端複合內容雜湊常數 | `b061cd57d051f4bbd3185f622a5c4f0a468863474a431c4a8d7c1b8c1a0363a1` | 與線上 GitHub Pages `GET /hiking-club/assets/config.js` **完全一致**；`FRONTEND_BUILD_SHA = "fe-sha256-7ee3d744375723b4"` 取自 `SHA256(index.html \|\| assets/app.js \|\| assets/styles.css)` 前 16 碼。 |
+| `gas/Code.gs` | `GAS-01` ～ `GAS-10` 權威後端與雙安裝型觸發器 | `008654ea5c708ba4d52528064c76ee55dac8a9de7b57f3e5152905ff191baded` | 與 GAS API `GET /v1/projects/.../content?versionNumber=12` 及 `GET /v1/projects/.../content`（`HEAD`／`上端`）之 `Code.gs` LF SHA-256 **完全一致**；線上 `backend_version` 回傳 `gas-008654ea5c70-v12`。 |
+| `gas/appsscript.json` | GAS V8 執行環境、Advanced `Sheets` v4 與最小權限宣告 | `37855f043534cab13c3e5ef5d33e1309c3683b60c6b54b266248af7581651347` | 與 GAS API `versionNumber=12` 及 `HEAD` 之 `appsscript.json` LF SHA-256 **完全一致**。 |
+| `index.html` | `FE-01` ～ `FE-05` 單頁視圖結構（無自助取消鈕） | `31346be5eb3288bf75e72559b7a901f2c20289c5af5e2646a133383e6b445415` | 與線上 GitHub Pages `GET /hiking-club/index.html` LF SHA-256 **完全一致**。 |
+| `assets/app.js` | `FE-01` ～ `FE-05` LIFF 啟動、API 通訊、純文字防 XSS 與表單清敏控制器 | `5b479ee79e9ba374181dc3a9a15f5aec4a5452721838fca4bf2ca03fade343f4` | 與線上 GitHub Pages `GET /hiking-club/assets/app.js` LF SHA-256 **完全一致**。 |
+| `assets/styles.css` | 手機優先響應式樣式表 | `ea673e302165af4ca3321aca0e8ad14fb71dbe4274dcb8a3711ab9ae3c640100` | 與線上 GitHub Pages `GET /hiking-club/assets/styles.css` LF SHA-256 **完全一致**。 |
+| `assets/config.js` | `FE-01` 公開端點與前端複合內容雜湊常數 | `b061cd57d051f4bbd3185f622a5c4f0a468863474a431c4a8d7c1b8c1a0363a1` | 與線上 GitHub Pages `GET /hiking-club/assets/config.js` **完全一致**；`FRONTEND_BUILD_SHA = "fe-sha256-7ee3d744375723b4"` 取自 LF 正規化 `SHA256(index.html \|\| assets/app.js \|\| assets/styles.css)` 前 16 碼。 |
 | `package.json`、`tests/gas-mock-harness.mjs`、`tests/*.test.mjs` | 零外部相依之單元、Schema 無漂移與跨儲存區故障注入測試套件 | 詳見隨附 `cloud-dev-test-results.json` 之 `worktree_file_hashes` | 於離線唯讀沙盒直接執行 `npm test` `10 / 10` 全數通過。 |
 
 ### 1.2 核心模組規格符合性與 Round 1 退件（`G06-001` ～ `G06-004`）逐項修復查驗表
@@ -32,7 +32,33 @@
 ### 1.3 靜態前端公開 HTTPS 託管平台之 PM 裁決紀錄（`AGENTS.md` 第 1.3 節）
 
 - 於 Gate 3 規劃時因儲存庫 `TaylorShiehUSI/hiking-club` 當時為 `Private`，故在維持前端為「純標準靜態單頁資源（零平台專屬 Serverless Function / Middleware）」前提下選用 Vercel Static。
-- 進入 Gate 6 部署階段時（`2026-12-08`），經全儲存庫 Git 歷史掃描確認零密鑰、零真實個資後，**PM 依 `AGENTS.md` 第 1.3 節決策權限裁決**：將 `TaylorShiehUSI/hiking-club` 轉為 `Public`，直接啟用 **GitHub Pages（`https://taylorshiehusi.github.io/hiking-club/`）** 託管同一份零密鑰純靜態前端（Gate 6 期間指向 `gate-06-implementation` 分支供隔離實測；待 Gate 6 PR 合併入 `main` 後，於 Gate 7 驗收前立即切換為 `main` 正式分支）。
+- 進入 Gate 6 部署階段時（`2026-12-08`），經全儲存庫 Git 歷史掃描確認零密鑰、零真實個資後，**PM 依 `AGENTS.md` 第 1.3 節決策權限裁決**：將 `TaylorShiehUSI/hiking-club` 轉為 `Public`，直接啟用 **GitHub Pages（`https://taylorshiehusi.github.io/hiking-club/`）** 託管同一份零密鑰純靜態前端（目前已指向 `main` 正式分支）。
+
+### 1.4 Gate 7 實測回饋退回 Gate 6 修復紀錄（`AGENTS.md` 第 2 節：硬保護「僅限擁有者」鎖定與權威列舉 Fail-Closed）
+
+於執行 Gate 7 雙 Google 帳號（擁有者主帳號 ＋ 第 2 個會務幹部 Gmail `writer` 帳號）實測 `AC-06a(3)` 時，發現真實 Google Sheets 平台底層行為差異並立即依 `AGENTS.md` 第 2 節退回 Gate 6 開立修正 PR：
+1. **問題根因**：當試算表於 `shared: false`（尚未加入任何協作者）狀態下單純以 Sheets API v4 `addProtectedRange` 建立保護範圍並傳入 `editors: { users: [ownerEmail] }` 時，Google 試算表內部將該範圍視為「允許全體檔案編輯者」，導致**事後**透過「共用」新加入的會務幹部編輯者（`writer`）自動繼承該保護範圍之編輯權。
+2. **雙層修復（`enforceOwnerOnlyHardProtectionsOrThrow` ＋ 觸發器巡檢自癒）**：
+   - 於 `GAS-10` 初始化及每次觸發器巡檢（`runFullPatrolInsideLock` 偵測 `needsHardProtectionHeal` 或定時補償）時，同時於原生 `SpreadsheetApp`（依分頁 `getSheetByName(tab).getProtections(RANGE / SHEET)`）與 Sheets API v4（`getSpreadsheetMeta`）雙層逐一核對 Gate 5 規定之 **8 組唯一規範保護規格（`getCanonicalHardProtectionSpecs`：精確比對唯一 `description`、所屬 `tabTitle`/`sheetId`、`RANGE` vs `SHEET` 類型、起始／結束列欄座標、整頁保護 `unprotectedRanges.length === 0` 零豁免洞、`isWarningOnly() === false`、`canDomainEdit() === false` 及 `editors` 僅含 `ownerEmail`，且每組唯一規格計數嚴格 `=== 1`、總數嚴格 `=== 8`）**，杜絕以重複規則掩蓋缺失範圍（**徹底解決 `G06-007`**）。
+   - 同步於 `loadRegistrationsTable` 補強 `role`、`meal`、`pay_status`、`notify_state` 四項權威列舉白名單檢核：縱使擁有者本人誤改儲存格為非法字串（如 `"fefefe"`），API 亦立即 Fail-Closed 回傳 `STORAGE_OR_INTERNAL_ERROR`（由本機 `tests/backend-ac-and-contracts.test.mjs` Suite 1 決定性故障注入測試驗證通過），絕不外洩違反 JSON Schema 之非法列舉值。
+3. **雙重驗證通過（回應 `G06-005`、`G06-006`、`G06-007`）**：
+   - 本機 `tests/gas-mock-harness.mjs` 與 `tests/backend-ac-and-contracts.test.mjs` 已模擬事後新增協作者之權限繼承行為、擁有者誤寫非法列舉字串 `"fefefe"` 之 Fail-Closed 攔截，以及 **`G06-007` 六組故障注入（缺 `getSheetByName`、缺 `removeEditors`、少於 8 組、移除 `Registrations_Authority_P_U` 並複製 `Activities_Header` 湊足 8 組、竄改 `Registrations_Authority_P_U` 結束欄座標、於 `Notifications_WholeSheet` 插入 `unprotectedRanges` 豁免洞）均嚴格拋錯中止**，`npm test` `10 / 10` 全數通過；
+   - 雲端部署 **`@12`（`gas-008654ea5c70-v12`，部署更新時間 `2026-12-08T09:00:18Z`）** 同試算表修復前後對照、同版本 `onCompensationTick` 鎖內結構化巡檢執行軌跡 JSON 雲端讀回（`v12-live-patrol-trace.json`）與受邀 `writer` 八組規則阻擋實證（**100% 完整回應 `G06-008`**）：
+     1. **同試算表修復前缺陷狀態基線（`pre-fix-writer-editable-p6-defect.png`，`2026-12-08T06:12Z`）**：於套用原生 `SpreadsheetApp` `removeEditors` 鎖定修復前，同一張隔離測試試算表 `1riwalb46RhtFiNJgTw5SZCLw9VxIhfd0xT2M2GVLuls` 雖已建立 8 組 `addProtectedRange` 規則，但事後受邀之會務幹部 `writer`（`t***01@gmail.com`）仍具備保護範圍編輯權，實測可將受保護欄位 `Registrations!P6` 改寫為 `"fefefe"`。
+     2. **`@12`（`gas-008654ea5c70-v12`）同版本 `onCompensationTick` 鎖內結構化巡檢執行軌跡與 8 組原生／Sheets API v4 前後讀回（`v12-live-patrol-trace.json`，`2026-12-08T09:41:53.116Z ～ 09:42:40.435Z`）**：
+        - 為徹底消除僅憑「執行項目：`已完成`」無法區分提前返回或完整執行之疑慮，`gas/Code.gs`（`@12`）於鎖內 `runFullPatrolInsideLock` 與 `enforceOwnerOnlyHardProtectionsOrThrow` 完成巡檢後，將經信箱脫敏遮罩（`maskEmailForDiagnosticTrace`，零原始信箱／零個資）之完整巡檢軌跡寫入預建之擁有者私密 Drive 診斷檔 `hiking-club-patrol-trace-1riwalb46RhtFiNJgTw5SZCLw9VxIhfd0xT2M2GVLuls.json`（Drive File ID `1h_hDXoJKCdvi8PKUhhSDc59iKFWJ1fCA`，Drive API 核驗 `shared: false`、僅單一 `owner` 權限、`modifiedTime: "2026-12-08T09:42:42.287Z"`、`sha256Checksum: "1ee83b1531b9baf17035e80e859b5b0e7ae328f51398c712982efcfd638ec738"`）。
+        - 隨附雲端直讀之 **`v12-live-patrol-trace.json`** 逐欄證實當次 `@12` `onCompensationTick` 執行：
+          - **未提前返回且版本完全吻合**：`appBuildVersion: "gas-008654ea5c70-v12"`、`acquiredGlobalLock: true`、`scriptPropertiesLoaded: true`、`spreadsheetId: "1riwalb46RhtFiNJgTw5SZCLw9VxIhfd0xT2M2GVLuls"`、`triggerEntrypoint: "onCompensationTick"`、`isCompensationTick: true`、`enteredHardProtectionPatrol: true`，並依序完成全部 6 項巡檢步驟 `["step0_recovery_and_self_heal", "enforce_8_canonical_hard_protections", "audit_activities_table", "audit_members_table_and_commands", "consume_registrations_commands", "ensure_blank_buffer_rows"]`。
+          - **同次巡檢前／後全部 8 組原生 `SpreadsheetApp` 與 `Sheets.Spreadsheets.get`（API v4）完整屬性讀回**：`beforeNativeProtections`（8 組）、`beforeSheetsApiProtectedRanges`（8 組）、`afterNativeProtections`（8 組）與 `afterSheetsApiProtectedRanges`（8 組）逐筆記錄真實 `protectedRangeId` 與 `sheetId`（與瀏覽器截圖網址 `gid=1020294600`、`gid=2135318706` 完全吻合）：
+            1. `protectedRangeId: 306571192` — `HIKING_CLUB_HARD_PROTECT:Activities_Header`（`sheetId: 1020294600`, `Activities`, rows `0..1`, cols `0..22`, `unprotectedRangesCount: 0`, `warningOnly: false`, `domainUsersCanEdit: false`, `canDomainEdit: false`, `editorsMasked: ["t***eh@gmail.com"]`, `nonOwnerEditorCount: 0`）
+            2. `protectedRangeId: 73783243` — `HIKING_CLUB_HARD_PROTECT:Activities_Authority_K_V`（`sheetId: 1020294600`, `Activities`, rows `1..501`, cols `10..22`, `unprotectedRangesCount: 0`, `warningOnly: false`, `domainUsersCanEdit: false`, `canDomainEdit: false`, `editorsMasked: ["t***eh@gmail.com"]`, `nonOwnerEditorCount: 0`）
+            3. `protectedRangeId: 1030814726` — `HIKING_CLUB_HARD_PROTECT:Members_Authority_I_U`（`sheetId: 1663015368`, `Members`, rows `1..501`, cols `8..21`, `unprotectedRangesCount: 0`, `warningOnly: false`, `domainUsersCanEdit: false`, `canDomainEdit: false`, `editorsMasked: ["t***eh@gmail.com"]`, `nonOwnerEditorCount: 0`）
+            4. `protectedRangeId: 221294022` — `HIKING_CLUB_HARD_PROTECT:Members_Header`（`sheetId: 1663015368`, `Members`, rows `0..1`, cols `0..21`, `unprotectedRangesCount: 0`, `warningOnly: false`, `domainUsersCanEdit: false`, `canDomainEdit: false`, `editorsMasked: ["t***eh@gmail.com"]`, `nonOwnerEditorCount: 0`）
+            5. `protectedRangeId: 1786542753` — `HIKING_CLUB_HARD_PROTECT:Registrations_Authority_P_U`（`sheetId: 2135318706`, `Registrations`, rows `1..501`, cols `15..21`, `unprotectedRangesCount: 0`, `warningOnly: false`, `domainUsersCanEdit: false`, `canDomainEdit: false`, `editorsMasked: ["t***eh@gmail.com"]`, `nonOwnerEditorCount: 0`）
+            6. `protectedRangeId: 1937485372` — `HIKING_CLUB_HARD_PROTECT:Registrations_Authority_A_N`（`sheetId: 2135318706`, `Registrations`, rows `1..501`, cols `0..14`, `unprotectedRangesCount: 0`, `warningOnly: false`, `domainUsersCanEdit: false`, `canDomainEdit: false`, `editorsMasked: ["t***eh@gmail.com"]`, `nonOwnerEditorCount: 0`）
+            7. `protectedRangeId: 35696373` — `HIKING_CLUB_HARD_PROTECT:Registrations_Header`（`sheetId: 2135318706`, `Registrations`, rows `0..1`, cols `0..21`, `unprotectedRangesCount: 0`, `warningOnly: false`, `domainUsersCanEdit: false`, `canDomainEdit: false`, `editorsMasked: ["t***eh@gmail.com"]`, `nonOwnerEditorCount: 0`）
+            8. `protectedRangeId: 1481683858` — `HIKING_CLUB_HARD_PROTECT:Notifications_WholeSheet`（`sheetId: 1349969971`, `Notifications`, `wholeSheet: true`, `unprotectedRangesCount: 0`, `warningOnly: false`, `domainUsersCanEdit: false`, `canDomainEdit: false`, `editorsMasked: ["t***eh@gmail.com"]`, `nonOwnerEditorCount: 0`）
+     3. **受邀 `writer`（`t***01@gmail.com`）介面八組「僅供檢視」與 `Registrations!P6` 寫入阻擋視覺交叉印證**：Drive API `files.get` 核實試算表同時存在受邀幹部 `t***01@gmail.com`（`writer`, ID `12071303807910641806`）；隨附 `v11-writer-account-card.png`、`v11-all8-protections-part1.png`、`v11-all8-protections-part2.png` 與 `v11-registrations-p6-blocked-and-sidebar.png` 呈現受邀 `writer` 視角下全部 8 組規則均為 `🔒 僅供檢視` 且點選 `Registrations!P6`（`已繳`）編輯即遭阻擋。
 
 ---
 
@@ -62,8 +88,8 @@
 | **GitHub Pages 純靜態前端** | `https://taylorshiehusi.github.io/hiking-club/` | 實測 `GET` 下載線上 `index.html`、`assets/config.js`、`assets/styles.css`、`assets/app.js` 4 檔計算 SHA-256，與工作樹 `HEAD` **4/4 完全吻合**（`FRONTEND_BUILD_SHA = "fe-sha256-7ee3d744375723b4"`）。 |
 | **LINE Login & LIFF** | Channel ID: `2013051274`<br>LIFF URL: `https://liff.line.me/2013051274-JUk5VG8s` | 實測 `GET https://liff.line.me/2013051274-JUk5VG8s` 回傳 HTTP `200`，HTML 內嵌 `og:url = "https://liff.line.me/2013051274-JUk5VG8s"` 且 `liffEndpointUrl === "https://taylorshiehusi.github.io/hiking-club/"` 精準指向線上靜態前端。 |
 | **LINE Messaging API 官方帳號** | Channel ID: `2013051910`（`@209feeqm`，同屬 `HikingClubTest` Provider） | `Use webhook` 關閉；長效 Channel Access Token 僅存於 GAS `ScriptProperties`，已由雲端實測成功送達收款確認推播（HTTP `200`）。 |
-| **GAS Web App 正式部署 `@7`** | Script ID: `1t8KJ7Gz6ez7XKUpv79HPPNqMVPB0J1mOKtDQBwZLoe2__t-9LGe_CLVX`<br>Deployment ID: `AKfycbwz4IGvyYZjoDn6gMV6mBsq8StcoF-uqw5MdJLBb2-ean0GhD2zlLSI1LGY4e3B9O6TCQ` | 透過 Google Apps Script REST API 查驗：<br>1. `GET /deployments` 確認該 Deployment ID 指向 **`versionNumber: 7`**（`updateTime: "2026-12-08T03:53:00.404Z"`、`USER_DEPLOYING` + `ANYONE_ANONYMOUS`）；<br>2. `GET /content?versionNumber=7` 取回雲端凍結之第 `7` 版原始碼，`Code.gs` LF SHA-256 為 `5cbe2b11c40e...`、`appsscript.json` LF SHA-256 為 `37855f043534...`，與工作樹 `HEAD` **100% 相同**；<br>3. 全部線上回應均帶出 `backend_version: "gas-5cbe2b11c40e-v7"`。 |
-| **受限私密測試 Google 試算表** | `SPREADSHEET_ID`: `1riwalb46RhtFiNJgTw5SZCLw9VxIhfd0xT2M2GVLuls` | Drive API v3 `files.get` 實測 `shared: false`、僅擁有者 `t***h@gmail.com` 單一權限；無憑證匿名 `GET /edit` 與 `/export?format=csv` 均回傳 **HTTP `401`**。 |
+| **GAS Web App 正式部署 `@12`** | Script ID: `1t8KJ7Gz6ez7XKUpv79HPPNqMVPB0J1mOKtDQBwZLoe2__t-9LGe_CLVX`<br>Deployment ID: `AKfycbwz4IGvyYZjoDn6gMV6mBsq8StcoF-uqw5MdJLBb2-ean0GhD2zlLSI1LGY4e3B9O6TCQ` | 透過 Google Apps Script REST API 查驗：<br>1. `GET /deployments` 確認該 Deployment ID 指向 **`versionNumber: 12`**（`USER_DEPLOYING` + `ANYONE_ANONYMOUS`）；<br>2. `GET /content?versionNumber=12` 與 `GET /content`（`HEAD`）取回雲端第 `12` 版原始碼，`Code.gs` LF SHA-256 為 `008654ea5c70...`、`appsscript.json` LF SHA-256 為 `37855f043534...`，與工作樹 `HEAD` **100% 相同**；<br>3. 全部線上回應與巡檢軌跡均帶出 `backend_version` / `appBuildVersion`: `"gas-008654ea5c70-v12"`。 |
+| **受限私密測試 Google 試算表** | `SPREADSHEET_ID`: `1riwalb46RhtFiNJgTw5SZCLw9VxIhfd0xT2M2GVLuls` | Drive API v3 `files.get` 實測維持受限私密（僅擁有者與單一明確授權測試幹部 `writer`，無公開連結權限）；無憑證匿名 `GET /edit` 與 `/export?format=csv` 均回傳 **HTTP `401`**，且授權幹部手改 `Registrations!P6` 實測遭硬保護阻擋（見 `officer-hard-protected-cell-blocked.png`）。 |
 | **雙安裝型觸發器** | `onSpreadsheetEditInstalled`、`onCompensationTick` | Apps Script 觸發條件實機截圖 `triggers-verified.png`（SHA-256 `c9d1dd700d5672ef9b11fb152ab76f8c1d5ff32c8cb6c9e9f63614a697de026c`）與下方四分頁自動核准／對帳推播時間戳雙重證實。 |
 
 ### 3.2 真實手機 LINE LIFF 驗章寫入、四分頁前後狀態變遷與收款推播實測（`2026-12-08T04:14Z ～ 04:20Z`）
@@ -79,9 +105,9 @@
 | **4. 試算表對帳與 LINE 推播**<br>`2026-12-08T04:17:03.472Z` | 於試算表 `Registrations!O2` 下拉選取 `確認收款已繳` | 安裝型觸發器 `onSpreadsheetEditInstalled` 透過 `CMD-C1` 原子認領並執行：<br>• `Registrations` 第 2 列：`O2` 清空為 `""`、`P2 = "已繳"`、`Q2 = "SENT"`、`R2 = "d591508f-1570-4e56-b72f-d0fca1b5c72b"`、`S2 = "2026-12-08T04:17:03.472Z"`、`T2 (cmd_epoch) = 1`、`U2 = "核准：已確認收款已繳並完成收款通知推播（HTTP 200）"`；<br>• `Notifications` 新增第 2 列：`A2 = "2026-12-08T04:17:03.706Z"`、`B2 = "2026-12-TEST-YMS"`、`C2 = 1`、`D2 = 1`、`E2 = "d591508f-..."`、`F2 = "SUCCESS"`、`G2 = "200"`、`H2 = "LINE push accepted (HTTP 200, valid JSON ack)"`；<br>• 手機 LINE 實際收到 `@209feeqm` 推播（見脫敏截圖 `line-push-verified-redacted.png`，SHA-256 `0d6e7768...`）：`【登山社收款確認】活動：12月大屯主峰連走（隔離合成測試場） / 報名序號：#1（林Ｏ豪） / 確認金額：NT$ 500 / 對帳狀態：已繳費完成，感謝您的報名！`。 |
 | **5. 公開名單讀回與個資隔離** | `GET /exec` 與 `POST public_query`（`CLOUD-01`、`CLOUD-06`） | 回傳 `backend_version: "gas-5cbe2b11c40e-v7"`、`stats: {confirmed_count: 1, waitlist_count: 0, confirmed_meat_count: 1, confirmed_veg_count: 0}`、`participants: [{seq_no: 1, masked_name: "林Ｏ豪", role: "會員", meal: "葷", pay_status: "已繳"}]`，**全文零真實姓名、零電話、零身分證、零生日、零緊急聯絡人、零 `last5`、零 `line_sub` 外洩**。 |
 
-### 3.3 線上 GAS `@7` 契約與安全邊界 16 項自動化實測結果摘要
+### 3.3 線上 GAS `@12` 契約與安全邊界 16 項自動化實測結果摘要
 
-全部 16 項線上實測完整請求／回應均載於工作樹外 `cloud-dev-test-results.json` 之 `live_gas_endpoint_checks`（每筆均回傳 `backend_version: "gas-5cbe2b11c40e-v7"`）：
+全部 16 項線上實測完整請求／回應均載於工作樹外 `cloud-dev-test-results.json` 之 `live_gas_endpoint_checks`（每筆均回傳 `backend_version: "gas-008654ea5c70-v12"`）：
 
 - **`CLOUD-01` ～ `CLOUD-05`（`doGet` 路由與 URL 憑證阻斷）**：無參數公開讀回（`confirmed_count: 1`）、`?mode=health` 健康檢查通過；`?id_token=...`、`?bind_code=K9P4X2`、`?foo=bar` 全數回傳 `CREDENTIAL_IN_URL_FORBIDDEN`。
 - **`CLOUD-06` ～ `CLOUD-10`（`doPost` 白名單剝除、原型鏈防禦與協定邊界）**：4 項合法剝除鍵正常剝除；`{"action":"public_query","constructor":"unexpected"}` 與 `{"action":"public_query","toString":"unexpected"}` 均精準回傳 `INVALID_INPUT`（`G06-001` 線上驗證通過）；非法 JSON、內部建表函式名 `initializeSpreadsheetAndTriggers` 與 `> 32 KB` 超大請求（`CLOUD-16`）全數回傳 `INVALID_JSON_PAYLOAD`。

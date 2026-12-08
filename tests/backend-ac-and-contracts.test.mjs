@@ -64,6 +64,192 @@ test("GAS-10, AC-06a & G05-002/006: Sheet initialization, hard protections, trig
   assert.throws(() => h.officerEditCell("Registrations", 2, 13, "99999"), /PERMISSION_DENIED/); // Col M last5
   assert.throws(() => h.officerEditCell("Notifications", 2, 1, "hack"), /PERMISSION_DENIED/); // Whole-sheet protected
 
+  // Gate 7 Defect Fix Regression: Newly shared spreadsheet editor added AFTER initializeSpreadsheetAndTriggers()
+  // must STILL be blocked by owner-only hard protections, while remaining allowed on command/config columns!
+  const lateOfficer = "late-officer@club.test";
+  h.shareSpreadsheetWithNewEditor(lateOfficer);
+  assert.throws(() => h.officerEditCell("Registrations", 6, 16, "fefefe", lateOfficer), /PERMISSION_DENIED/);
+  assert.throws(() => h.officerEditCell("Activities", 2, 17, 99, lateOfficer), /PERMISSION_DENIED/);
+  assert.throws(() => h.officerEditCell("Members", 2, 17, "U_LATE", lateOfficer), /PERMISSION_DENIED/);
+  assert.doesNotThrow(() => h.officerEditCell("Registrations", 6, 15, "", lateOfficer)); // Col O admin_action allowed
+
+  // Self-heal check: even if a foreign email were injected into protectedRange.editors.users, trigger patrol strips it
+  h.spreadsheet.sheets[2].protectedRanges[0].editors.users.push(lateOfficer);
+  h.app.onSpreadsheetEditInstalled({});
+  assert.throws(() => h.officerEditCell("Registrations", 1, 1, "hack", lateOfficer), /PERMISSION_DENIED/);
+
+  // Fail-Closed enum check: if owner ever corrupted pay_status to "fefefe", public_query must fail closed (STORAGE_OR_INTERNAL_ERROR)
+  seedStandardOpenActivity(h);
+  const tokOwnerCheck = "tok_enum_guard";
+  h.issueSyntheticIdToken(tokOwnerCheck, "U00000000000000000000000000000099");
+  const gReg = h.callPost({
+    action: "register",
+    id_token: tokOwnerCheck,
+    meal: "葷",
+    name: "張測試",
+    phone: "0900111222",
+    national_id: "Z9000909",
+    birthday: "1995-05-05",
+    emergency_contact: "張聯絡 0900111333"
+  });
+  assert.equal(gReg.status, "success");
+  h.officerEditCell("Registrations", 2, 16, "fefefe", h.ownerEmail);
+  const corruptedRes = h.callPost({ action: "public_query" });
+  assert.equal(corruptedRes.status, "error");
+  assert.equal(corruptedRes.error.code, "STORAGE_OR_INTERNAL_ERROR");
+  h.officerEditCell("Registrations", 2, 16, "取消", h.ownerEmail);
+
+  // Fail-Closed check: if SpreadsheetApp.Protection.removeEditors fails to strip foreign editors, GAS-10 must abort
+  const hFailProt = createGasTestHarness();
+  hFailProt.app.configureScriptProperties({
+    SPREADSHEET_ID: hFailProt.spreadsheetId,
+    LINE_LOGIN_CHANNEL_ID: hFailProt.channelId,
+    LINE_MESSAGING_CHANNEL_ACCESS_TOKEN: hFailProt.accessToken,
+    BIND_HMAC_SECRET: hFailProt.hmacSecret,
+    APP_BUILD_VERSION: hFailProt.buildVersion
+  });
+  hFailProt.configureDefaultSystem();
+  hFailProt.spreadsheet.sheets[0].protectedRanges[0].editors.users.push("unremovable@club.test");
+  hFailProt.hooks.failRemoveProtectionEditors = true;
+  const origBatch = hFailProt.env.Sheets.Spreadsheets.batchUpdate;
+  hFailProt.env.Sheets.Spreadsheets.batchUpdate = (res, id) => {
+    const filtered = (res.requests || []).filter((r) => !r.updateProtectedRange);
+    return origBatch({ requests: filtered }, id);
+  };
+  assert.throws(() => hFailProt.app.onSpreadsheetEditInstalled({}), /硬保護範圍/);
+
+  // G06-007 Fault-Injection Proofs:
+  // 1) Missing native getSheetByName / getProtections or missing removeEditors method MUST abort
+  const hNoGetProt = createGasTestHarness();
+  hNoGetProt.app.configureScriptProperties({
+    SPREADSHEET_ID: hNoGetProt.spreadsheetId,
+    LINE_LOGIN_CHANNEL_ID: hNoGetProt.channelId,
+    LINE_MESSAGING_CHANNEL_ACCESS_TOKEN: hNoGetProt.accessToken,
+    BIND_HMAC_SECRET: hNoGetProt.hmacSecret,
+    APP_BUILD_VERSION: hNoGetProt.buildVersion
+  });
+  hNoGetProt.env.SpreadsheetApp.openById = (id) => ({ getId: () => id }); // missing getSheetByName
+  assert.throws(() => hNoGetProt.app.initializeSpreadsheetAndTriggers(), /getSheetByName/);
+
+  const hNoRemoveMethod = createGasTestHarness();
+  hNoRemoveMethod.configureDefaultSystem();
+  const origOpen = hNoRemoveMethod.env.SpreadsheetApp.openById;
+  hNoRemoveMethod.env.SpreadsheetApp.openById = (id) => {
+    const ss = origOpen(id);
+    return {
+      getId: () => id,
+      getSheetByName: (name) => {
+        const sh = ss.getSheetByName(name);
+        return {
+          getName: sh.getName,
+          getMaxRows: sh.getMaxRows,
+          getMaxColumns: sh.getMaxColumns,
+          getProtections: (t) =>
+            sh.getProtections(t).map((p) => ({
+              getDescription: p.getDescription,
+              setWarningOnly: p.setWarningOnly,
+              isWarningOnly: p.isWarningOnly,
+              getRange: p.getRange,
+              getUnprotectedRanges: p.getUnprotectedRanges,
+              addEditor: p.addEditor,
+              getEditors: p.getEditors
+              // removeEditors intentionally omitted while Sheets API editors.users is clean!
+            }))
+        };
+      }
+    };
+  };
+  assert.throws(() => hNoRemoveMethod.app.onCompensationTick(), /缺少必要權限鎖定方法/);
+
+  const hFewerThan8 = createGasTestHarness();
+  hFewerThan8.configureDefaultSystem();
+  const origOpen8 = hFewerThan8.env.SpreadsheetApp.openById;
+  hFewerThan8.env.SpreadsheetApp.openById = (id) => {
+    const ss = origOpen8(id);
+    return {
+      getId: () => id,
+      getSheetByName: (name) => {
+        const sh = ss.getSheetByName(name);
+        return {
+          getName: sh.getName,
+          getMaxRows: sh.getMaxRows,
+          getMaxColumns: sh.getMaxColumns,
+          getProtections: (t) => (t === "SHEET" ? [] : sh.getProtections(t)) // drops Notifications SHEET protection -> 7 < 8
+        };
+      }
+    };
+  };
+  assert.throws(() => hFewerThan8.app.onCompensationTick(), /總數不符/);
+
+  // 2) Codex Round 5 exact counterexample: remove Registrations_Authority_P_U and duplicate Activities_Header
+  // so total count remains 8 — both onSpreadsheetEditInstalled and onCompensationTick MUST detect & abort!
+  const hDupMask = createGasTestHarness();
+  hDupMask.configureDefaultSystem();
+  const actSheet = hDupMask.spreadsheet.sheets.find((s) => s.title === "Activities");
+  const regSheet = hDupMask.spreadsheet.sheets.find((s) => s.title === "Registrations");
+  regSheet.protectedRanges = regSheet.protectedRanges.filter(
+    (p) => p.description !== "HIKING_CLUB_HARD_PROTECT:Registrations_Authority_P_U"
+  );
+  const dupHeader = JSON.parse(JSON.stringify(actSheet.protectedRanges[0]));
+  dupHeader.protectedRangeId = 99999;
+  actSheet.protectedRanges.push(dupHeader);
+  assert.throws(() => hDupMask.app.onCompensationTick(), /硬保護/);
+  assert.throws(() => hDupMask.app.onSpreadsheetEditInstalled({}), /硬保護/);
+
+  // 3) Tampered coordinates (e.g. shrinking Registrations_Authority_P_U to endColumnIndex 16 instead of 21) MUST abort!
+  const hBadCoord = createGasTestHarness();
+  hBadCoord.configureDefaultSystem();
+  const regSheet2 = hBadCoord.spreadsheet.sheets.find((s) => s.title === "Registrations");
+  const puRule = regSheet2.protectedRanges.find(
+    (p) => p.description === "HIKING_CLUB_HARD_PROTECT:Registrations_Authority_P_U"
+  );
+  puRule.range.endColumnIndex = 16; // leaves Q:U unprotected!
+  assert.throws(() => hBadCoord.app.onCompensationTick(), /座標與 Gate 5 規格不符/);
+  assert.throws(() => hBadCoord.app.onSpreadsheetEditInstalled({}), /座標與 Gate 5 規格不符/);
+
+  // 4) Unprotected exception hole added inside Notifications_WholeSheet MUST abort!
+  const hHole = createGasTestHarness();
+  hHole.configureDefaultSystem();
+  const ntfSheet = hHole.spreadsheet.sheets.find((s) => s.title === "Notifications");
+  ntfSheet.protectedRanges[0].unprotectedRanges = [{ sheetId: ntfSheet.sheetId, startRowIndex: 1, endRowIndex: 2 }];
+  assert.throws(() => hHole.app.onCompensationTick(), /座標與 Gate 5 規格不符/);
+
+  // 5) Structured owner-private patrol diagnostic trace (G06-008): records lock acquisition, spreadsheetId,
+  // patrol steps, and all 8 native + Sheets API rules before/after readback with masked owner email & zero raw PII!
+  const traceFile = h.env.DriveApp.createFile(
+    `hiking-club-patrol-trace-${h.spreadsheetId}.json`,
+    "{}",
+    "application/json"
+  );
+  // Inject a healable foreign editor before tick so before/after healing delta is captured in the trace
+  h.spreadsheet.sheets[0].protectedRanges[0].editors.users.push("latewriter@club.test");
+  h.app.onCompensationTick();
+  assert.equal(traceFile.getSharingAccess(), h.env.DriveApp.Access.PRIVATE);
+  assert.equal(traceFile.getSharingPermission(), h.env.DriveApp.Permission.NONE);
+  const traceRaw = traceFile.getBlob().getDataAsString();
+  assert.equal(traceRaw.includes(h.ownerEmail), false, "Raw ownerEmail must be masked in patrol trace");
+  assert.equal(traceRaw.includes("latewriter@club.test"), false, "Raw foreign editor email must be masked in patrol trace");
+  const traceJson = JSON.parse(traceRaw);
+  assert.equal(traceJson.acquiredGlobalLock, true);
+  assert.equal(traceJson.scriptPropertiesLoaded, true);
+  assert.equal(traceJson.spreadsheetId, h.spreadsheetId);
+  assert.equal(traceJson.triggerEntrypoint, "onCompensationTick");
+  assert.equal(traceJson.isCompensationTick, true);
+  assert.equal(traceJson.needsHardProtectionHealBefore, true);
+  assert.equal(traceJson.enteredHardProtectionPatrol, true);
+  assert.equal(traceJson.hardProtectionAudit.uniqueRulesVerified, 8);
+  assert.equal(traceJson.hardProtectionAudit.postCheckNeedsHeal, false);
+  assert.equal(traceJson.hardProtectionAudit.beforeNativeProtections.length, 8);
+  assert.equal(traceJson.hardProtectionAudit.beforeSheetsApiProtectedRanges.length, 8);
+  assert.equal(traceJson.hardProtectionAudit.afterNativeProtections.length, 8);
+  assert.equal(traceJson.hardProtectionAudit.afterSheetsApiProtectedRanges.length, 8);
+  for (const r of traceJson.hardProtectionAudit.afterSheetsApiProtectedRanges) {
+    assert.equal(r.unprotectedRangesCount, 0);
+    assert.equal(r.warningOnly, false);
+    assert.equal(r.domainUsersCanEdit, false);
+    assert.equal(r.nonOwnerEditorCount, 0);
+  }
+
   // GET ?mode=health success contract (G05-002)
   const healthOk = h.callGet({ mode: ["health"] });
   assert.equal(healthOk.status, "success");

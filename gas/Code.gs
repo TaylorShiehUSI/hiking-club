@@ -1528,6 +1528,25 @@ function createHikingClubApp(customEnv) {
     return { meta: meta, rows: rows, rawRowSpan: fmtRows.length };
   }
 
+  var VALID_REG_ROLE_SET = Object.create(null);
+  VALID_REG_ROLE_SET["會員"] = true;
+  VALID_REG_ROLE_SET["非會員"] = true;
+  var VALID_REG_MEAL_SET = Object.create(null);
+  VALID_REG_MEAL_SET["葷"] = true;
+  VALID_REG_MEAL_SET["素"] = true;
+  var VALID_REG_PAY_STATUS_SET = Object.create(null);
+  VALID_REG_PAY_STATUS_SET["未繳"] = true;
+  VALID_REG_PAY_STATUS_SET["對帳中"] = true;
+  VALID_REG_PAY_STATUS_SET["已繳"] = true;
+  VALID_REG_PAY_STATUS_SET["候補"] = true;
+  VALID_REG_PAY_STATUS_SET["取消"] = true;
+  var VALID_REG_NOTIFY_STATE_SET = Object.create(null);
+  VALID_REG_NOTIFY_STATE_SET["EMPTY"] = true;
+  VALID_REG_NOTIFY_STATE_SET["SENDING"] = true;
+  VALID_REG_NOTIFY_STATE_SET["SENT"] = true;
+  VALID_REG_NOTIFY_STATE_SET["FAILED_RETRYABLE"] = true;
+  VALID_REG_NOTIFY_STATE_SET["UNKNOWN_LOCKED"] = true;
+
   function loadRegistrationsTable(spreadsheetId, tabsMeta) {
     var meta = tabsMeta[HIKING_CLUB_CONSTANTS.TABS.REGISTRATIONS.title];
     if (!meta) throw new AppError("STORAGE_OR_INTERNAL_ERROR", "缺少 Registrations 分頁。");
@@ -1541,6 +1560,14 @@ function createHikingClubApp(customEnv) {
       var epoch = parseNonNegEpochCell(padded[19]);
       if (!isSafeIntInRange(seqNo, 1, 999999999) || !isSafeIntInRange(amount, 0, 9999999) || epoch < 0) {
         throw new AppError("STORAGE_OR_INTERNAL_ERROR", "Registrations 權威整數欄位損毀。");
+      }
+      if (
+        !VALID_REG_ROLE_SET[padded[4]] ||
+        !VALID_REG_MEAL_SET[padded[6]] ||
+        !VALID_REG_PAY_STATUS_SET[padded[15]] ||
+        !VALID_REG_NOTIFY_STATE_SET[padded[16]]
+      ) {
+        throw new AppError("STORAGE_OR_INTERNAL_ERROR", "Registrations 權威列舉狀態欄位損毀。");
       }
       rows.push({
         rowIndex0Based: i + 1,
@@ -3218,7 +3245,7 @@ function createHikingClubApp(customEnv) {
               range: casRange,
               description: lockDesc,
               warningOnly: false,
-              editors: { users: [ownerEmail] }
+              editors: { domainUsersCanEdit: false, users: [ownerEmail] }
             }
           }
         }
@@ -3292,9 +3319,540 @@ function createHikingClubApp(customEnv) {
     }
   }
 
+  function getCanonicalHardProtectionSpecs() {
+    var P = HIKING_CLUB_CONSTANTS.PROT_PREFIX;
+    return [
+      {
+        description: P + "Activities_Header",
+        tabTitle: "Activities",
+        isWholeSheet: false,
+        startRow0: 0,
+        endRow0: 1,
+        startCol0: 0,
+        endCol0: 22
+      },
+      {
+        description: P + "Activities_Authority_K_V",
+        tabTitle: "Activities",
+        isWholeSheet: false,
+        startRow0: 1,
+        endRow0: null,
+        startCol0: 10,
+        endCol0: 22
+      },
+      {
+        description: P + "Members_Header",
+        tabTitle: "Members",
+        isWholeSheet: false,
+        startRow0: 0,
+        endRow0: 1,
+        startCol0: 0,
+        endCol0: 21
+      },
+      {
+        description: P + "Members_Authority_I_U",
+        tabTitle: "Members",
+        isWholeSheet: false,
+        startRow0: 1,
+        endRow0: null,
+        startCol0: 8,
+        endCol0: 21
+      },
+      {
+        description: P + "Registrations_Header",
+        tabTitle: "Registrations",
+        isWholeSheet: false,
+        startRow0: 0,
+        endRow0: 1,
+        startCol0: 0,
+        endCol0: 21
+      },
+      {
+        description: P + "Registrations_Authority_A_N",
+        tabTitle: "Registrations",
+        isWholeSheet: false,
+        startRow0: 1,
+        endRow0: null,
+        startCol0: 0,
+        endCol0: 14
+      },
+      {
+        description: P + "Registrations_Authority_P_U",
+        tabTitle: "Registrations",
+        isWholeSheet: false,
+        startRow0: 1,
+        endRow0: null,
+        startCol0: 15,
+        endCol0: 21
+      },
+      {
+        description: P + "Notifications_WholeSheet",
+        tabTitle: "Notifications",
+        isWholeSheet: true,
+        startRow0: null,
+        endRow0: null,
+        startCol0: null,
+        endCol0: null
+      }
+    ];
+  }
+
+  function matchesSheetsApiRangeCoordinate(pr, meta, spec) {
+    if (!pr || !pr.range || !meta) return false;
+    var rng = pr.range;
+    if (rng.sheetId !== undefined && rng.sheetId !== meta.sheetId) return false;
+    if (Array.isArray(pr.unprotectedRanges) && pr.unprotectedRanges.length > 0) return false;
+    if (spec.isWholeSheet) {
+      var srOk = rng.startRowIndex === undefined || rng.startRowIndex === 0;
+      var erOk = rng.endRowIndex === undefined || rng.endRowIndex >= meta.rowCount;
+      var scOk = rng.startColumnIndex === undefined || rng.startColumnIndex === 0;
+      var ecOk = rng.endColumnIndex === undefined || rng.endColumnIndex >= meta.columnCount;
+      return srOk && erOk && scOk && ecOk;
+    }
+    var actualSr = rng.startRowIndex === undefined ? 0 : rng.startRowIndex;
+    var actualSc = rng.startColumnIndex === undefined ? 0 : rng.startColumnIndex;
+    if (actualSr !== spec.startRow0 || actualSc !== spec.startCol0) return false;
+    if (rng.endColumnIndex !== spec.endCol0) return false;
+    if (spec.endRow0 !== null) {
+      if (rng.endRowIndex !== spec.endRow0) return false;
+    } else {
+      if (rng.endRowIndex !== undefined && rng.endRowIndex < meta.rowCount) return false;
+    }
+    return true;
+  }
+
+  function needsHardProtectionHeal(tabsMeta, ownerEmail) {
+    var lowerOwner = String(ownerEmail || "").toLowerCase();
+    if (lowerOwner.indexOf("@") === -1) return true;
+    var specs = getCanonicalHardProtectionSpecs();
+    var specByDesc = Object.create(null);
+    var matchedCounts = Object.create(null);
+    for (var s = 0; s < specs.length; s++) {
+      Object.defineProperty(specByDesc, specs[s].description, {
+        value: specs[s],
+        enumerable: true,
+        configurable: true,
+        writable: true
+      });
+      Object.defineProperty(matchedCounts, specs[s].description, {
+        value: 0,
+        enumerable: true,
+        configurable: true,
+        writable: true
+      });
+    }
+    var tabNames = [
+      HIKING_CLUB_CONSTANTS.TABS.ACTIVITIES.title,
+      HIKING_CLUB_CONSTANTS.TABS.MEMBERS.title,
+      HIKING_CLUB_CONSTANTS.TABS.REGISTRATIONS.title,
+      HIKING_CLUB_CONSTANTS.TABS.NOTIFICATIONS.title
+    ];
+    var totalPrefixed = 0;
+    for (var t = 0; t < tabNames.length; t++) {
+      var tTitle = tabNames[t];
+      var meta = tabsMeta[tTitle];
+      if (!meta || !Array.isArray(meta.protectedRanges)) return true;
+      for (var i = 0; i < meta.protectedRanges.length; i++) {
+        var pr = meta.protectedRanges[i];
+        if (!pr || typeof pr.description !== "string" || pr.description.indexOf(HIKING_CLUB_CONSTANTS.PROT_PREFIX) !== 0) {
+          continue;
+        }
+        totalPrefixed++;
+        var spec = specByDesc[pr.description];
+        if (!spec || spec.tabTitle !== tTitle) return true;
+        if (!matchesSheetsApiRangeCoordinate(pr, meta, spec)) return true;
+        if (pr.warningOnly === true) return true;
+        if (pr.editors && pr.editors.domainUsersCanEdit === true) return true;
+        var users = (pr.editors && Array.isArray(pr.editors.users)) ? pr.editors.users : [];
+        for (var u = 0; u < users.length; u++) {
+          if (String(users[u] || "").toLowerCase() !== lowerOwner) {
+            return true;
+          }
+        }
+        matchedCounts[spec.description] = matchedCounts[spec.description] + 1;
+      }
+    }
+    if (totalPrefixed !== specs.length) return true;
+    for (var k = 0; k < specs.length; k++) {
+      if (matchedCounts[specs[k].description] !== 1) return true;
+    }
+    return false;
+  }
+
+  function matchesNativeProtectionCoordinate(p, isSheetType, sheetName, sheetMaxRows, sheetMaxCols, spec) {
+    if (spec.tabTitle !== sheetName) return false;
+    if (spec.isWholeSheet) {
+      if (!isSheetType) return false;
+      if (typeof p.getUnprotectedRanges !== "function") return false;
+      var unprot = p.getUnprotectedRanges();
+      if (!Array.isArray(unprot) || unprot.length !== 0) return false;
+      return true;
+    }
+    if (isSheetType) return false;
+    if (typeof p.getRange !== "function") return false;
+    var rng = p.getRange();
+    if (
+      !rng ||
+      typeof rng.getRow !== "function" ||
+      typeof rng.getLastRow !== "function" ||
+      typeof rng.getColumn !== "function" ||
+      typeof rng.getLastColumn !== "function" ||
+      typeof rng.getSheet !== "function"
+    ) {
+      return false;
+    }
+    var rngSheet = rng.getSheet();
+    if (!rngSheet || typeof rngSheet.getName !== "function" || rngSheet.getName() !== spec.tabTitle) {
+      return false;
+    }
+    if (rng.getRow() !== spec.startRow0 + 1) return false;
+    if (rng.getColumn() !== spec.startCol0 + 1) return false;
+    if (rng.getLastColumn() !== spec.endCol0) return false;
+    if (spec.endRow0 !== null) {
+      if (rng.getLastRow() !== spec.endRow0) return false;
+    } else {
+      if (rng.getLastRow() < sheetMaxRows) return false;
+    }
+    return true;
+  }
+
+  function maskEmailForDiagnosticTrace(rawEmail) {
+    var s = String(rawEmail || "").trim();
+    var atIdx = s.indexOf("@");
+    if (atIdx <= 0) return "<invalid_email>";
+    var local = s.slice(0, atIdx);
+    var dom = s.slice(atIdx);
+    if (local.length <= 3) return local.charAt(0) + "***" + dom;
+    return local.charAt(0) + "***" + local.slice(local.length - 2) + dom;
+  }
+
+  function snapshotNativeHardProtections(ssObj, sa, tabTitles, lowerOwner) {
+    var snap = [];
+    for (var ti = 0; ti < tabTitles.length; ti++) {
+      var tTitle = tabTitles[ti];
+      var shObj = ssObj.getSheetByName(tTitle);
+      if (!shObj || typeof shObj.getProtections !== "function") continue;
+      var maxRows = typeof shObj.getMaxRows === "function" ? shObj.getMaxRows() : 0;
+      var maxCols = typeof shObj.getMaxColumns === "function" ? shObj.getMaxColumns() : 0;
+      var pTypes = [
+        { typeVal: sa.ProtectionType.RANGE, label: "RANGE", isSheet: false },
+        { typeVal: sa.ProtectionType.SHEET, label: "SHEET", isSheet: true }
+      ];
+      for (var pt = 0; pt < pTypes.length; pt++) {
+        var prots = shObj.getProtections(pTypes[pt].typeVal) || [];
+        for (var pi = 0; pi < prots.length; pi++) {
+          var p = prots[pi];
+          var desc = (p && typeof p.getDescription === "function") ? p.getDescription() : "";
+          if (typeof desc !== "string" || desc.indexOf(HIKING_CLUB_CONSTANTS.PROT_PREFIX) !== 0) continue;
+          var unprotCount = 0;
+          if (pTypes[pt].isSheet && typeof p.getUnprotectedRanges === "function") {
+            var uArr = p.getUnprotectedRanges();
+            unprotCount = Array.isArray(uArr) ? uArr.length : -1;
+          }
+          var rangeInfo = null;
+          if (!pTypes[pt].isSheet && typeof p.getRange === "function") {
+            var rng = p.getRange();
+            if (rng && typeof rng.getRow === "function") {
+              rangeInfo = {
+                rowStart1Based: rng.getRow(),
+                rowEnd1Based: rng.getLastRow(),
+                colStart1Based: rng.getColumn(),
+                colEnd1Based: rng.getLastColumn(),
+                sheetMaxRows: maxRows,
+                sheetMaxCols: maxCols
+              };
+            }
+          } else {
+            rangeInfo = { wholeSheet: true, sheetMaxRows: maxRows, sheetMaxCols: maxCols };
+          }
+          var eds = (typeof p.getEditors === "function" && Array.isArray(p.getEditors())) ? p.getEditors() : [];
+          var maskedEds = [];
+          var nonOwnerCount = 0;
+          for (var ei = 0; ei < eds.length; ei++) {
+            var em = typeof eds[ei].getEmail === "function" ? eds[ei].getEmail() : String(eds[ei] || "");
+            if (em) {
+              maskedEds.push(maskEmailForDiagnosticTrace(em));
+              if (em.toLowerCase() !== lowerOwner) nonOwnerCount++;
+            }
+          }
+          snap.push({
+            description: desc,
+            tabTitle: tTitle,
+            protectionType: pTypes[pt].label,
+            range: rangeInfo,
+            unprotectedRangesCount: unprotCount,
+            warningOnly: typeof p.isWarningOnly === "function" ? Boolean(p.isWarningOnly()) : null,
+            canDomainEdit: typeof p.canDomainEdit === "function" ? Boolean(p.canDomainEdit()) : null,
+            editorsMasked: maskedEds,
+            nonOwnerEditorCount: nonOwnerCount
+          });
+        }
+      }
+    }
+    return snap;
+  }
+
+  function snapshotSheetsApiHardProtections(metaObj, tabTitles, lowerOwner) {
+    var snap = [];
+    for (var ti = 0; ti < tabTitles.length; ti++) {
+      var tTitle = tabTitles[ti];
+      var tMeta = metaObj[tTitle];
+      if (!tMeta) continue;
+      var prs = tMeta.protectedRanges || [];
+      for (var ri = 0; ri < prs.length; ri++) {
+        var pr = prs[ri];
+        if (!pr || typeof pr.description !== "string" || pr.description.indexOf(HIKING_CLUB_CONSTANTS.PROT_PREFIX) !== 0) continue;
+        var uList = (pr.editors && Array.isArray(pr.editors.users)) ? pr.editors.users : [];
+        var maskedEds = [];
+        var nonOwnerCount = 0;
+        for (var ui = 0; ui < uList.length; ui++) {
+          var em = String(uList[ui] || "");
+          if (em) {
+            maskedEds.push(maskEmailForDiagnosticTrace(em));
+            if (em.toLowerCase() !== lowerOwner) nonOwnerCount++;
+          }
+        }
+        var unprot = Array.isArray(pr.unprotectedRanges) ? pr.unprotectedRanges.length : 0;
+        snap.push({
+          protectedRangeId: pr.protectedRangeId !== undefined ? pr.protectedRangeId : null,
+          description: pr.description,
+          tabTitle: tTitle,
+          sheetId: tMeta.sheetId,
+          range0Based: pr.range || null,
+          unprotectedRangesCount: unprot,
+          warningOnly: Boolean(pr.warningOnly),
+          domainUsersCanEdit: Boolean(pr.editors && pr.editors.domainUsersCanEdit),
+          editorsMasked: maskedEds,
+          nonOwnerEditorCount: nonOwnerCount
+        });
+      }
+    }
+    return snap;
+  }
+
+  function writeOptionalPrivatePatrolTraceBestEffort(spreadsheetId, traceObj) {
+    try {
+      var drive = getDriveApp();
+      if (!drive || typeof drive.getFilesByName !== "function") return;
+      var traceName = "hiking-club-patrol-trace-" + spreadsheetId + ".json";
+      var iter = drive.getFilesByName(traceName);
+      if (!iter || typeof iter.hasNext !== "function" || !iter.hasNext()) return;
+      var traceFile = iter.next();
+      if (!traceFile || typeof traceFile.setContent !== "function") return;
+      if (drive.Access && drive.Permission && typeof traceFile.setSharing === "function") {
+        traceFile.setSharing(drive.Access.PRIVATE, drive.Permission.NONE);
+      }
+      traceFile.setContent(JSON.stringify(traceObj, null, 2));
+    } catch (_traceErr) {
+      // Optional owner-private diagnostic sink: never disrupt business patrol if absent or unavailable
+    }
+  }
+
+  function enforceOwnerOnlyHardProtectionsOrThrow(spreadsheetId, ownerEmail) {
+    var lowerOwner = String(ownerEmail || "").toLowerCase();
+    if (lowerOwner.indexOf("@") === -1) {
+      throw new AppError("STORAGE_OR_INTERNAL_ERROR", "無法識別有效擁有者信箱以鎖定硬保護範圍。");
+    }
+    var sa = getSpreadsheetApp();
+    if (
+      !sa ||
+      typeof sa.openById !== "function" ||
+      !sa.ProtectionType ||
+      !sa.ProtectionType.RANGE ||
+      !sa.ProtectionType.SHEET
+    ) {
+      throw new AppError("STORAGE_OR_INTERNAL_ERROR", "SpreadsheetApp 原生 Protection 服務不可用，中止硬保護鎖定。");
+    }
+    var ssObj = sa.openById(spreadsheetId);
+    if (!ssObj || typeof ssObj.getSheetByName !== "function") {
+      throw new AppError("STORAGE_OR_INTERNAL_ERROR", "SpreadsheetApp.openById 未提供 getSheetByName，中止硬保護鎖定。");
+    }
+
+    var specs = getCanonicalHardProtectionSpecs();
+    var specByDesc = Object.create(null);
+    var nativeMatched = Object.create(null);
+    for (var si = 0; si < specs.length; si++) {
+      Object.defineProperty(specByDesc, specs[si].description, {
+        value: specs[si],
+        enumerable: true,
+        configurable: true,
+        writable: true
+      });
+      Object.defineProperty(nativeMatched, specs[si].description, {
+        value: 0,
+        enumerable: true,
+        configurable: true,
+        writable: true
+      });
+    }
+
+    var preMeta = getSpreadsheetMeta(spreadsheetId);
+    var tabTitles = [
+      HIKING_CLUB_CONSTANTS.TABS.ACTIVITIES.title,
+      HIKING_CLUB_CONSTANTS.TABS.MEMBERS.title,
+      HIKING_CLUB_CONSTANTS.TABS.REGISTRATIONS.title,
+      HIKING_CLUB_CONSTANTS.TABS.NOTIFICATIONS.title
+    ];
+    var beforeNativeSnap = snapshotNativeHardProtections(ssObj, sa, tabTitles, lowerOwner);
+    var beforeSheetsSnap = snapshotSheetsApiHardProtections(preMeta, tabTitles, lowerOwner);
+    var totalNativePrefixed = 0;
+
+    for (var ti = 0; ti < tabTitles.length; ti++) {
+      var tTitle = tabTitles[ti];
+      var tMeta = preMeta[tTitle];
+      if (!tMeta) {
+        throw new AppError("STORAGE_OR_INTERNAL_ERROR", "缺少必要分頁以驗證硬保護範圍：" + tTitle);
+      }
+      var shObj = ssObj.getSheetByName(tTitle);
+      if (
+        !shObj ||
+        typeof shObj.getProtections !== "function" ||
+        typeof shObj.getMaxRows !== "function" ||
+        typeof shObj.getMaxColumns !== "function"
+      ) {
+        throw new AppError("STORAGE_OR_INTERNAL_ERROR", "分頁物件缺少原生 getProtections 或維度方法：" + tTitle);
+      }
+      var maxRows = shObj.getMaxRows();
+      var maxCols = shObj.getMaxColumns();
+      var pTypes = [
+        { typeVal: sa.ProtectionType.RANGE, isSheet: false },
+        { typeVal: sa.ProtectionType.SHEET, isSheet: true }
+      ];
+
+      for (var pt = 0; pt < pTypes.length; pt++) {
+        var prots = shObj.getProtections(pTypes[pt].typeVal);
+        if (!Array.isArray(prots)) {
+          throw new AppError("STORAGE_OR_INTERNAL_ERROR", "getProtections 回傳格式異常，中止硬保護鎖定。");
+        }
+        for (var pi = 0; pi < prots.length; pi++) {
+          var p = prots[pi];
+          var desc = (p && typeof p.getDescription === "function") ? p.getDescription() : null;
+          if (typeof desc !== "string" || desc.indexOf(HIKING_CLUB_CONSTANTS.PROT_PREFIX) !== 0) {
+            continue;
+          }
+          totalNativePrefixed++;
+          var spec = specByDesc[desc];
+          if (!spec) {
+            throw new AppError("STORAGE_OR_INTERNAL_ERROR", "偵測到未知之硬保護規則名稱：" + desc);
+          }
+          if (
+            typeof p.setWarningOnly !== "function" ||
+            typeof p.isWarningOnly !== "function" ||
+            typeof p.addEditor !== "function" ||
+            typeof p.getEditors !== "function" ||
+            typeof p.removeEditors !== "function" ||
+            typeof p.canDomainEdit !== "function" ||
+            typeof p.setDomainEdit !== "function"
+          ) {
+            throw new AppError("STORAGE_OR_INTERNAL_ERROR", "原生 Protection 物件缺少必要權限鎖定方法，中止作業。");
+          }
+          if (!matchesNativeProtectionCoordinate(p, pTypes[pt].isSheet, tTitle, maxRows, maxCols, spec)) {
+            throw new AppError("STORAGE_OR_INTERNAL_ERROR", "硬保護規則分頁或座標與 Gate 5 規格不符：" + desc);
+          }
+          p.setWarningOnly(false);
+          if (p.isWarningOnly()) {
+            throw new AppError("STORAGE_OR_INTERNAL_ERROR", "硬保護規則仍處於 warningOnly 模式：" + desc);
+          }
+          p.addEditor(ownerEmail);
+          var curEds = p.getEditors();
+          if (!Array.isArray(curEds)) {
+            throw new AppError("STORAGE_OR_INTERNAL_ERROR", "Protection.getEditors 回傳格式異常，中止作業。");
+          }
+          p.removeEditors(curEds);
+          if (p.canDomainEdit()) {
+            p.setDomainEdit(false);
+          }
+          if (p.canDomainEdit()) {
+            throw new AppError("STORAGE_OR_INTERNAL_ERROR", "無法關閉網域層級編輯權限（canDomainEdit），中止作業。");
+          }
+          var afterEds = p.getEditors();
+          if (!Array.isArray(afterEds)) {
+            throw new AppError("STORAGE_OR_INTERNAL_ERROR", "後置 Protection.getEditors 回傳異常，中止作業。");
+          }
+          for (var ae = 0; ae < afterEds.length; ae++) {
+            var aEm = typeof afterEds[ae].getEmail === "function" ? afterEds[ae].getEmail() : String(afterEds[ae] || "");
+            if (!aEm || aEm.toLowerCase() !== lowerOwner) {
+              throw new AppError("STORAGE_OR_INTERNAL_ERROR", "硬保護範圍仍殘留非擁有者編輯權限，中止作業。");
+            }
+          }
+          nativeMatched[desc] = nativeMatched[desc] + 1;
+        }
+      }
+    }
+
+    if (totalNativePrefixed !== specs.length) {
+      throw new AppError("STORAGE_OR_INTERNAL_ERROR", "原生硬保護規則總數不符（預期唯一 8 組，實得 " + totalNativePrefixed + " 組）。");
+    }
+    for (var vi = 0; vi < specs.length; vi++) {
+      if (nativeMatched[specs[vi].description] !== 1) {
+        throw new AppError("STORAGE_OR_INTERNAL_ERROR", "缺少或重複必要之硬保護範圍：" + specs[vi].description);
+      }
+    }
+
+    var metaCheck = getSpreadsheetMeta(spreadsheetId);
+    var fixReqs = [];
+    var tNames = Object.keys(metaCheck);
+    for (var ti = 0; ti < tNames.length; ti++) {
+      var prs = metaCheck[tNames[ti]].protectedRanges || [];
+      for (var ri = 0; ri < prs.length; ri++) {
+        var pr = prs[ri];
+        if (!pr || typeof pr.description !== "string" || pr.description.indexOf(HIKING_CLUB_CONSTANTS.PROT_PREFIX) !== 0) {
+          continue;
+        }
+        var uList = (pr.editors && Array.isArray(pr.editors.users)) ? pr.editors.users : [];
+        var hasForeign = false;
+        for (var ui = 0; ui < uList.length; ui++) {
+          if (String(uList[ui] || "").toLowerCase() !== lowerOwner) {
+            hasForeign = true;
+            break;
+          }
+        }
+        if (pr.warningOnly === true || (pr.editors && pr.editors.domainUsersCanEdit === true) || hasForeign) {
+          fixReqs.push({
+            updateProtectedRange: {
+              protectedRange: {
+                protectedRangeId: pr.protectedRangeId,
+                warningOnly: false,
+                editors: { domainUsersCanEdit: false, users: [ownerEmail] }
+              },
+              fields: "warningOnly,editors"
+            }
+          });
+        }
+      }
+    }
+    if (fixReqs.length > 0) {
+      batchUpdateSpreadsheet(spreadsheetId, fixReqs);
+    }
+
+    var postMeta = getSpreadsheetMeta(spreadsheetId);
+    if (needsHardProtectionHeal(postMeta, ownerEmail)) {
+      throw new AppError("STORAGE_OR_INTERNAL_ERROR", "硬保護範圍後置權限查驗未通過（非僅擁有者可寫），中止作業。");
+    }
+    var afterNativeSnap = snapshotNativeHardProtections(ssObj, sa, tabTitles, lowerOwner);
+    var afterSheetsSnap = snapshotSheetsApiHardProtections(postMeta, tabTitles, lowerOwner);
+    return {
+      ownerEmailMasked: maskEmailForDiagnosticTrace(ownerEmail),
+      uniqueRulesVerified: specs.length,
+      sheetsApiFixRequestsCount: fixReqs.length,
+      postCheckNeedsHeal: false,
+      beforeNativeProtections: beforeNativeSnap,
+      beforeSheetsApiProtectedRanges: beforeSheetsSnap,
+      afterNativeProtections: afterNativeSnap,
+      afterSheetsApiProtectedRanges: afterSheetsSnap
+    };
+  }
+
   function runFullPatrolInsideLock(cfg, allPropsCache, isCompensationTick) {
+    var patrolStartedAt = nowIso();
     var state = runStepZeroRecoveryAndSelfHeal(cfg, allPropsCache, Boolean(isCompensationTick));
     var tabsMeta = state.tabsMeta;
+    var ownerEmail = getEffectiveOwnerEmailSafe();
+    var needsHealBefore = needsHardProtectionHeal(tabsMeta, ownerEmail);
+    var hardProtectionAudit = null;
+    if (isCompensationTick || needsHealBefore) {
+      hardProtectionAudit = enforceOwnerOnlyHardProtectionsOrThrow(cfg.SPREADSHEET_ID, ownerEmail);
+    }
 
     // 1. Audit any un-audited configured_* rows on TAB-01 Activities
     var actTable = state.actTable;
@@ -3338,6 +3896,30 @@ function createHikingClubApp(customEnv) {
     // 4. Maintain >= 100 blank buffer rows on Activities & Members
     if (isCompensationTick) {
       ensureBlankBufferRowsInsideLock(cfg, tabsMeta);
+    }
+
+    if (hardProtectionAudit !== null) {
+      writeOptionalPrivatePatrolTraceBestEffort(cfg.SPREADSHEET_ID, {
+        patrolStartedAtUtc: patrolStartedAt,
+        patrolCompletedAtUtc: nowIso(),
+        acquiredGlobalLock: true,
+        scriptPropertiesLoaded: true,
+        appBuildVersion: cfg.APP_BUILD_VERSION,
+        spreadsheetId: cfg.SPREADSHEET_ID,
+        triggerEntrypoint: isCompensationTick ? "onCompensationTick" : "onSpreadsheetEditInstalled",
+        isCompensationTick: Boolean(isCompensationTick),
+        needsHardProtectionHealBefore: Boolean(needsHealBefore),
+        enteredHardProtectionPatrol: true,
+        patrolStepsCompleted: [
+          "step0_recovery_and_self_heal",
+          "enforce_8_canonical_hard_protections",
+          "audit_activities_table",
+          "audit_members_table_and_commands",
+          "consume_registrations_commands",
+          isCompensationTick ? "ensure_blank_buffer_rows" : "skip_buffer_rows_on_edit"
+        ],
+        hardProtectionAudit: hardProtectionAudit
+      });
     }
   }
 
@@ -4359,7 +4941,7 @@ function createHikingClubApp(customEnv) {
             range: gridRange,
             description: HIKING_CLUB_CONSTANTS.PROT_PREFIX + descSuffix,
             warningOnly: false,
-            editors: { users: [ownerEmail] }
+            editors: { domainUsersCanEdit: false, users: [ownerEmail] }
           }
         }
       });
@@ -4414,6 +4996,10 @@ function createHikingClubApp(customEnv) {
     setupReqs.push(buildDropdownReq(regId, 14, HIKING_CLUB_CONSTANTS.ADMIN_COMMANDS, false));
 
     batchUpdateSpreadsheet(cfg.SPREADSHEET_ID, setupReqs);
+
+    // Strip any non-owner editors via SpreadsheetApp Protection API & post-verify Fail-Closed
+    // so both existing and future shared spreadsheet editors are strictly blocked from hard-protected columns.
+    enforceOwnerOnlyHardProtectionsOrThrow(cfg.SPREADSHEET_ID, ownerEmail);
 
     // Deduplicate and install ONLY the 2 installable triggers — Fail-Closed if trigger installation or post-check fails (G06-003)
     var sa = getScriptApp();
