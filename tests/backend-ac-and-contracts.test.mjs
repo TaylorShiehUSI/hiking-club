@@ -214,6 +214,42 @@ test("GAS-10, AC-06a & G05-002/006: Sheet initialization, hard protections, trig
   ntfSheet.protectedRanges[0].unprotectedRanges = [{ sheetId: ntfSheet.sheetId, startRowIndex: 1, endRowIndex: 2 }];
   assert.throws(() => hHole.app.onCompensationTick(), /座標與 Gate 5 規格不符/);
 
+  // 5) Structured owner-private patrol diagnostic trace (G06-008): records lock acquisition, spreadsheetId,
+  // patrol steps, and all 8 native + Sheets API rules before/after readback with masked owner email & zero raw PII!
+  const traceFile = h.env.DriveApp.createFile(
+    `hiking-club-patrol-trace-${h.spreadsheetId}.json`,
+    "{}",
+    "application/json"
+  );
+  // Inject a healable foreign editor before tick so before/after healing delta is captured in the trace
+  h.spreadsheet.sheets[0].protectedRanges[0].editors.users.push("latewriter@club.test");
+  h.app.onCompensationTick();
+  assert.equal(traceFile.getSharingAccess(), h.env.DriveApp.Access.PRIVATE);
+  assert.equal(traceFile.getSharingPermission(), h.env.DriveApp.Permission.NONE);
+  const traceRaw = traceFile.getBlob().getDataAsString();
+  assert.equal(traceRaw.includes(h.ownerEmail), false, "Raw ownerEmail must be masked in patrol trace");
+  assert.equal(traceRaw.includes("latewriter@club.test"), false, "Raw foreign editor email must be masked in patrol trace");
+  const traceJson = JSON.parse(traceRaw);
+  assert.equal(traceJson.acquiredGlobalLock, true);
+  assert.equal(traceJson.scriptPropertiesLoaded, true);
+  assert.equal(traceJson.spreadsheetId, h.spreadsheetId);
+  assert.equal(traceJson.triggerEntrypoint, "onCompensationTick");
+  assert.equal(traceJson.isCompensationTick, true);
+  assert.equal(traceJson.needsHardProtectionHealBefore, true);
+  assert.equal(traceJson.enteredHardProtectionPatrol, true);
+  assert.equal(traceJson.hardProtectionAudit.uniqueRulesVerified, 8);
+  assert.equal(traceJson.hardProtectionAudit.postCheckNeedsHeal, false);
+  assert.equal(traceJson.hardProtectionAudit.beforeNativeProtections.length, 8);
+  assert.equal(traceJson.hardProtectionAudit.beforeSheetsApiProtectedRanges.length, 8);
+  assert.equal(traceJson.hardProtectionAudit.afterNativeProtections.length, 8);
+  assert.equal(traceJson.hardProtectionAudit.afterSheetsApiProtectedRanges.length, 8);
+  for (const r of traceJson.hardProtectionAudit.afterSheetsApiProtectedRanges) {
+    assert.equal(r.unprotectedRangesCount, 0);
+    assert.equal(r.warningOnly, false);
+    assert.equal(r.domainUsersCanEdit, false);
+    assert.equal(r.nonOwnerEditorCount, 0);
+  }
+
   // GET ?mode=health success contract (G05-002)
   const healthOk = h.callGet({ mode: ["health"] });
   assert.equal(healthOk.status, "success");

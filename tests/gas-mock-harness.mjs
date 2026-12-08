@@ -88,6 +88,9 @@ export function createGasTestHarness(options = {}) {
       },
       getSharingAccess: () => rec.access,
       getSharingPermission: () => rec.permission,
+      setContent: (newContent) => {
+        rec.content = String(newContent);
+      },
       getBlob: () => ({
         getDataAsString: () => rec.content
       })
@@ -268,6 +271,16 @@ export function createGasTestHarness(options = {}) {
       },
       getFiles: () => {
         const active = Array.from(driveFiles.values()).filter((f) => !f.trashed);
+        let idx = 0;
+        return {
+          hasNext: () => idx < active.length,
+          next: () => makeDriveFileHandle(active[idx++])
+        };
+      },
+      getFilesByName: (targetName) => {
+        const active = Array.from(driveFiles.values()).filter(
+          (f) => !f.trashed && f.name === String(targetName)
+        );
         let idx = 0;
         return {
           hasNext: () => idx < active.length,

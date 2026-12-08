@@ -3516,6 +3516,138 @@ function createHikingClubApp(customEnv) {
     return true;
   }
 
+  function maskEmailForDiagnosticTrace(rawEmail) {
+    var s = String(rawEmail || "").trim();
+    var atIdx = s.indexOf("@");
+    if (atIdx <= 0) return "<invalid_email>";
+    var local = s.slice(0, atIdx);
+    var dom = s.slice(atIdx);
+    if (local.length <= 3) return local.charAt(0) + "***" + dom;
+    return local.charAt(0) + "***" + local.slice(local.length - 2) + dom;
+  }
+
+  function snapshotNativeHardProtections(ssObj, sa, tabTitles, lowerOwner) {
+    var snap = [];
+    for (var ti = 0; ti < tabTitles.length; ti++) {
+      var tTitle = tabTitles[ti];
+      var shObj = ssObj.getSheetByName(tTitle);
+      if (!shObj || typeof shObj.getProtections !== "function") continue;
+      var maxRows = typeof shObj.getMaxRows === "function" ? shObj.getMaxRows() : 0;
+      var maxCols = typeof shObj.getMaxColumns === "function" ? shObj.getMaxColumns() : 0;
+      var pTypes = [
+        { typeVal: sa.ProtectionType.RANGE, label: "RANGE", isSheet: false },
+        { typeVal: sa.ProtectionType.SHEET, label: "SHEET", isSheet: true }
+      ];
+      for (var pt = 0; pt < pTypes.length; pt++) {
+        var prots = shObj.getProtections(pTypes[pt].typeVal) || [];
+        for (var pi = 0; pi < prots.length; pi++) {
+          var p = prots[pi];
+          var desc = (p && typeof p.getDescription === "function") ? p.getDescription() : "";
+          if (typeof desc !== "string" || desc.indexOf(HIKING_CLUB_CONSTANTS.PROT_PREFIX) !== 0) continue;
+          var unprotCount = 0;
+          if (pTypes[pt].isSheet && typeof p.getUnprotectedRanges === "function") {
+            var uArr = p.getUnprotectedRanges();
+            unprotCount = Array.isArray(uArr) ? uArr.length : -1;
+          }
+          var rangeInfo = null;
+          if (!pTypes[pt].isSheet && typeof p.getRange === "function") {
+            var rng = p.getRange();
+            if (rng && typeof rng.getRow === "function") {
+              rangeInfo = {
+                rowStart1Based: rng.getRow(),
+                rowEnd1Based: rng.getLastRow(),
+                colStart1Based: rng.getColumn(),
+                colEnd1Based: rng.getLastColumn(),
+                sheetMaxRows: maxRows,
+                sheetMaxCols: maxCols
+              };
+            }
+          } else {
+            rangeInfo = { wholeSheet: true, sheetMaxRows: maxRows, sheetMaxCols: maxCols };
+          }
+          var eds = (typeof p.getEditors === "function" && Array.isArray(p.getEditors())) ? p.getEditors() : [];
+          var maskedEds = [];
+          var nonOwnerCount = 0;
+          for (var ei = 0; ei < eds.length; ei++) {
+            var em = typeof eds[ei].getEmail === "function" ? eds[ei].getEmail() : String(eds[ei] || "");
+            if (em) {
+              maskedEds.push(maskEmailForDiagnosticTrace(em));
+              if (em.toLowerCase() !== lowerOwner) nonOwnerCount++;
+            }
+          }
+          snap.push({
+            description: desc,
+            tabTitle: tTitle,
+            protectionType: pTypes[pt].label,
+            range: rangeInfo,
+            unprotectedRangesCount: unprotCount,
+            warningOnly: typeof p.isWarningOnly === "function" ? Boolean(p.isWarningOnly()) : null,
+            canDomainEdit: typeof p.canDomainEdit === "function" ? Boolean(p.canDomainEdit()) : null,
+            editorsMasked: maskedEds,
+            nonOwnerEditorCount: nonOwnerCount
+          });
+        }
+      }
+    }
+    return snap;
+  }
+
+  function snapshotSheetsApiHardProtections(metaObj, tabTitles, lowerOwner) {
+    var snap = [];
+    for (var ti = 0; ti < tabTitles.length; ti++) {
+      var tTitle = tabTitles[ti];
+      var tMeta = metaObj[tTitle];
+      if (!tMeta) continue;
+      var prs = tMeta.protectedRanges || [];
+      for (var ri = 0; ri < prs.length; ri++) {
+        var pr = prs[ri];
+        if (!pr || typeof pr.description !== "string" || pr.description.indexOf(HIKING_CLUB_CONSTANTS.PROT_PREFIX) !== 0) continue;
+        var uList = (pr.editors && Array.isArray(pr.editors.users)) ? pr.editors.users : [];
+        var maskedEds = [];
+        var nonOwnerCount = 0;
+        for (var ui = 0; ui < uList.length; ui++) {
+          var em = String(uList[ui] || "");
+          if (em) {
+            maskedEds.push(maskEmailForDiagnosticTrace(em));
+            if (em.toLowerCase() !== lowerOwner) nonOwnerCount++;
+          }
+        }
+        var unprot = Array.isArray(pr.unprotectedRanges) ? pr.unprotectedRanges.length : 0;
+        snap.push({
+          protectedRangeId: pr.protectedRangeId !== undefined ? pr.protectedRangeId : null,
+          description: pr.description,
+          tabTitle: tTitle,
+          sheetId: tMeta.sheetId,
+          range0Based: pr.range || null,
+          unprotectedRangesCount: unprot,
+          warningOnly: Boolean(pr.warningOnly),
+          domainUsersCanEdit: Boolean(pr.editors && pr.editors.domainUsersCanEdit),
+          editorsMasked: maskedEds,
+          nonOwnerEditorCount: nonOwnerCount
+        });
+      }
+    }
+    return snap;
+  }
+
+  function writeOptionalPrivatePatrolTraceBestEffort(spreadsheetId, traceObj) {
+    try {
+      var drive = getDriveApp();
+      if (!drive || typeof drive.getFilesByName !== "function") return;
+      var traceName = "hiking-club-patrol-trace-" + spreadsheetId + ".json";
+      var iter = drive.getFilesByName(traceName);
+      if (!iter || typeof iter.hasNext !== "function" || !iter.hasNext()) return;
+      var traceFile = iter.next();
+      if (!traceFile || typeof traceFile.setContent !== "function") return;
+      if (drive.Access && drive.Permission && typeof traceFile.setSharing === "function") {
+        traceFile.setSharing(drive.Access.PRIVATE, drive.Permission.NONE);
+      }
+      traceFile.setContent(JSON.stringify(traceObj, null, 2));
+    } catch (_traceErr) {
+      // Optional owner-private diagnostic sink: never disrupt business patrol if absent or unavailable
+    }
+  }
+
   function enforceOwnerOnlyHardProtectionsOrThrow(spreadsheetId, ownerEmail) {
     var lowerOwner = String(ownerEmail || "").toLowerCase();
     if (lowerOwner.indexOf("@") === -1) {
@@ -3561,6 +3693,8 @@ function createHikingClubApp(customEnv) {
       HIKING_CLUB_CONSTANTS.TABS.REGISTRATIONS.title,
       HIKING_CLUB_CONSTANTS.TABS.NOTIFICATIONS.title
     ];
+    var beforeNativeSnap = snapshotNativeHardProtections(ssObj, sa, tabTitles, lowerOwner);
+    var beforeSheetsSnap = snapshotSheetsApiHardProtections(preMeta, tabTitles, lowerOwner);
     var totalNativePrefixed = 0;
 
     for (var ti = 0; ti < tabTitles.length; ti++) {
@@ -3695,14 +3829,29 @@ function createHikingClubApp(customEnv) {
     if (needsHardProtectionHeal(postMeta, ownerEmail)) {
       throw new AppError("STORAGE_OR_INTERNAL_ERROR", "硬保護範圍後置權限查驗未通過（非僅擁有者可寫），中止作業。");
     }
+    var afterNativeSnap = snapshotNativeHardProtections(ssObj, sa, tabTitles, lowerOwner);
+    var afterSheetsSnap = snapshotSheetsApiHardProtections(postMeta, tabTitles, lowerOwner);
+    return {
+      ownerEmailMasked: maskEmailForDiagnosticTrace(ownerEmail),
+      uniqueRulesVerified: specs.length,
+      sheetsApiFixRequestsCount: fixReqs.length,
+      postCheckNeedsHeal: false,
+      beforeNativeProtections: beforeNativeSnap,
+      beforeSheetsApiProtectedRanges: beforeSheetsSnap,
+      afterNativeProtections: afterNativeSnap,
+      afterSheetsApiProtectedRanges: afterSheetsSnap
+    };
   }
 
   function runFullPatrolInsideLock(cfg, allPropsCache, isCompensationTick) {
+    var patrolStartedAt = nowIso();
     var state = runStepZeroRecoveryAndSelfHeal(cfg, allPropsCache, Boolean(isCompensationTick));
     var tabsMeta = state.tabsMeta;
     var ownerEmail = getEffectiveOwnerEmailSafe();
-    if (isCompensationTick || needsHardProtectionHeal(tabsMeta, ownerEmail)) {
-      enforceOwnerOnlyHardProtectionsOrThrow(cfg.SPREADSHEET_ID, ownerEmail);
+    var needsHealBefore = needsHardProtectionHeal(tabsMeta, ownerEmail);
+    var hardProtectionAudit = null;
+    if (isCompensationTick || needsHealBefore) {
+      hardProtectionAudit = enforceOwnerOnlyHardProtectionsOrThrow(cfg.SPREADSHEET_ID, ownerEmail);
     }
 
     // 1. Audit any un-audited configured_* rows on TAB-01 Activities
@@ -3747,6 +3896,30 @@ function createHikingClubApp(customEnv) {
     // 4. Maintain >= 100 blank buffer rows on Activities & Members
     if (isCompensationTick) {
       ensureBlankBufferRowsInsideLock(cfg, tabsMeta);
+    }
+
+    if (hardProtectionAudit !== null) {
+      writeOptionalPrivatePatrolTraceBestEffort(cfg.SPREADSHEET_ID, {
+        patrolStartedAtUtc: patrolStartedAt,
+        patrolCompletedAtUtc: nowIso(),
+        acquiredGlobalLock: true,
+        scriptPropertiesLoaded: true,
+        appBuildVersion: cfg.APP_BUILD_VERSION,
+        spreadsheetId: cfg.SPREADSHEET_ID,
+        triggerEntrypoint: isCompensationTick ? "onCompensationTick" : "onSpreadsheetEditInstalled",
+        isCompensationTick: Boolean(isCompensationTick),
+        needsHardProtectionHealBefore: Boolean(needsHealBefore),
+        enteredHardProtectionPatrol: true,
+        patrolStepsCompleted: [
+          "step0_recovery_and_self_heal",
+          "enforce_8_canonical_hard_protections",
+          "audit_activities_table",
+          "audit_members_table_and_commands",
+          "consume_registrations_commands",
+          isCompensationTick ? "ensure_blank_buffer_rows" : "skip_buffer_rows_on_edit"
+        ],
+        hardProtectionAudit: hardProtectionAudit
+      });
     }
   }
 
