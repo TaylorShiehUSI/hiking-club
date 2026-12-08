@@ -1,8 +1,13 @@
 {
-  "generated_at_utc": "2026-12-08T11:31:16.632Z",
-  "gate": "Gate 07 Round 2 — Production Merged Version (@12 / origin/main a0ae6f71) Cloud & Mobile LINE End-to-End Verification Bundle",
+  "generated_at_utc": "2026-12-08T14:21:47.861Z",
+  "gate": "Gate 07 Round 3 — Production Merged Version (@12 / origin/main b40e6ef7) Cloud & Mobile LINE End-to-End Verification Bundle",
   "production_version_binding": {
-    "origin_main_git_sha": "a0ae6f71e8b037b9cc5a4e5fea4fe4636a53564b",
+    "origin_main_git_sha": "b40e6ef7c3e5db89d6b073e4ab43f52d66231b96",
+    "pm_authoritative_spec_ruling_commit_on_origin_main": {
+      "commit_sha": "b40e6ef7c3e5db89d6b073e4ab43f52d66231b96",
+      "author": "TaylorShiehUSI (PM)",
+      "path": "docs/01-requirements.md (§四 PM Gate 7 實測環境限制與單一 LINE 帳號等效驗收裁決, signed per AGENTS.md §1.3)"
+    },
     "merged_gate06_fix_pr": {
       "number": 9,
       "url": "https://github.com/TaylorShiehUSI/hiking-club/pull/9",
@@ -13,8 +18,8 @@
       "deployed_url": "https://taylorshiehusi.github.io/hiking-club/",
       "github_pages_latest_build": {
         "status": "built",
-        "commit": "a0ae6f71e8b037b9cc5a4e5fea4fe4636a53564b",
-        "updated_at": "2026-12-08T09:51:25Z"
+        "commit": "b40e6ef7c3e5db89d6b073e4ab43f52d66231b96",
+        "updated_at": "2026-12-08T13:35:33Z"
       },
       "frontend_build_sha": "fe-sha256-7ee3d744375723b4",
       "canonical_formula": "fe-sha256- + first 16 hex chars of SHA256(LF_normalized(index.html) + LF_normalized(assets/app.js) + LF_normalized(assets/styles.css))",
@@ -4290,6 +4295,2519 @@
           ]
         }
       },
+      "mobile_line_v12_screenshot": "docs/evidence/08-mobile-line-liff-v12-inapp-view.jpg"
+    },
+    "phase6_closed_writes_incomplete_member_all_last5_states_and_concurrent_double_trigger_g07_005_resolved": {
+      "description": "Closes every remaining single-account live cloud check from Round 2 G07-005 on @12: (1) AC-05b(11) report_last5 on 已繳 (seq_no=5) -> INVALID_PAY_STATUS_FOR_LAST5 (C01); (2) AC-06b(3), AC-03a(1), AC-05b(3) Closed state me_query (C02 status=Closed), register -> ACTIVITY_CLOSED (C03), and report_last5 -> ACTIVITY_CLOSED (C04); (3) AC-05b(12) report_last5 on 取消 -> INVALID_PAY_STATUS_FOR_LAST5 (C05); (4) AC-05b(10) register into 候補 seq_no=6 (C09) & report_last5 on 候補 -> INVALID_PAY_STATUS_FOR_LAST5 (C10, verified unchanged in waitlist_seq6_sheet_snapshot); (5) AC-03a(3) bind incomplete member M002 陳缺證 (D01 success) & register -> INCOMPLETE_MEMBER_PROFILE (D02, verified 0 added registration rows in m002_bound_zero_registration_added_sheet_snapshot; note C06 hit a transient Sheets 60-reads/min quota before D01/D02 re-ran after cooldown); (6) AC-07b(1) fresh organic 未繳/EMPTY row seq_no=7 (Row 13, created by D04) concurrently double-triggered 496ms apart by onSpreadsheetEditInstalled (觸發 + 編輯器 both starting at 2026-12-08 22:14:36+08:00, screenshot 14-ac07b1-concurrent-double-trigger-executions.png), resulting in P13=已繳, Q13=SENT, cmd_epoch=1, and strictly 1 new Notifications row (Row 9, seq_no=7, SUCCESS 200).",
+      "before_phase6_sheet_snapshot": {
+        "captured_at_utc": "2026-12-08T13:40:18.834Z",
+        "label": "part3_before_live",
+        "canonical_4tabs_sha256": "32131637dce84f20dbf8d37d14d2aeaceb3f2543a5db1c89c3f91164d6417e32",
+        "tabs": {
+          "Activities": [
+            {
+              "row": 1,
+              "cells": {
+                "A": "configured_activity_id",
+                "B": "configured_title",
+                "C": "configured_datetime",
+                "D": "configured_location",
+                "E": "configured_description",
+                "F": "configured_max_people",
+                "G": "configured_member_price",
+                "H": "configured_guest_price",
+                "I": "configured_bank_info",
+                "J": "configured_status",
+                "K": "effective_snapshot_json",
+                "L": "effective_activity_id",
+                "M": "effective_title",
+                "N": "effective_datetime",
+                "O": "effective_location",
+                "P": "effective_description",
+                "Q": "effective_max_people",
+                "R": "effective_member_price",
+                "S": "effective_guest_price",
+                "T": "effective_bank_info",
+                "U": "effective_status",
+                "V": "config_audit_result"
+              }
+            },
+            {
+              "row": 2,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "12月大屯主峰連走（隔離合成測試場）",
+                "C": "2026-12-27 07:30",
+                "D": "捷運劍潭站 1 號出口（合成測試集合點）",
+                "E": "合成測試活動：請攜帶雨具、頭燈與飲水（本場次僅供隔離測試，不含真實個資）",
+                "F": "4.0",
+                "G": "500.0",
+                "H": "1100.0",
+                "I": "測試銀行(000) 合成測試帳號 000-000-000000（切勿真實匯款）",
+                "J": "Closed",
+                "K": "{\"activity_id\":\"2026-12-TEST-YMS\",\"title\":\"12月大屯主峰連走（隔離合成測試場）\",\"datetime\":\"2026-12-27 07:30\",\"location\":\"捷運劍潭站 1 號出口（合成測試集合點）\",\"description\":\"合成測試活動：請攜帶雨具、頭燈與飲水（本場次僅供隔離測試，不含真實個資）\",\"effective_max_people\":4,\"member_price\":500,\"guest_price\":1100,\"bank_info\":\"測試銀行(000) 合成測試帳號 000-000-000000（切勿真實匯款）\",\"status\":\"Closed\",\"snapshot_version\":8,\"updated_at\":\"2026-12-08T10:24:47.717Z\",\"sha256\":\"dqiInYtXiWoLvTjHc26tyClyrwC2yulKN8BBB3AlUig=\"}",
+                "L": "2026-12-TEST-YMS",
+                "M": "12月大屯主峰連走（隔離合成測試場）",
+                "N": "2026-12-27 07:30",
+                "O": "捷運劍潭站 1 號出口（合成測試集合點）",
+                "P": "合成測試活動：請攜帶雨具、頭燈與飲水（本場次僅供隔離測試，不含真實個資）",
+                "Q": "4.0",
+                "R": "500.0",
+                "S": "1100.0",
+                "T": "測試銀行(000) 合成測試帳號 000-000-000000（切勿真實匯款）",
+                "U": "Closed",
+                "V": "APPROVED v8 @ 2026-12-08T10:24:47.717Z [in_sha=WCzUw/EOCSeWJAAJXsCdYpRgBELIFHfukGRD9+31/vY=]"
+              }
+            },
+            {
+              "row": 3,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "12月七星山主東峰縱走（Gate7正式驗收場）",
+                "C": "2026-12-28 07:30",
+                "D": "捷運劍潭站 1 號出口（合成驗收集合點）",
+                "E": "Gate 7 正式合併版本 @12 端對端驗收合成測試場次（零真實個資）",
+                "F": "2.0",
+                "G": "500.0",
+                "H": "1100.0",
+                "I": "測試銀行(000) 合成驗收帳號 000-111-222333（切勿真實匯款）",
+                "J": "Open",
+                "K": "{\"activity_id\":\"2026-12-GATE07-V12\",\"title\":\"12月七星山主東峰縱走（Gate7正式驗收場）\",\"datetime\":\"2026-12-28 07:30\",\"location\":\"捷運劍潭站 1 號出口（合成驗收集合點）\",\"description\":\"Gate 7 正式合併版本 @12 端對端驗收合成測試場次（零真實個資）\",\"effective_max_people\":2,\"member_price\":500,\"guest_price\":1100,\"bank_info\":\"測試銀行(000) 合成驗收帳號 000-111-222333（切勿真實匯款）\",\"status\":\"Open\",\"snapshot_version\":6,\"updated_at\":\"2026-12-08T11:10:02.871Z\",\"sha256\":\"uCegLH9Et8VnYZxRlhppPbvxh+T0nkS0HnIqOhiUEiY=\"}",
+                "L": "2026-12-GATE07-V12",
+                "M": "12月七星山主東峰縱走（Gate7正式驗收場）",
+                "N": "2026-12-28 07:30",
+                "O": "捷運劍潭站 1 號出口（合成驗收集合點）",
+                "P": "Gate 7 正式合併版本 @12 端對端驗收合成測試場次（零真實個資）",
+                "Q": "2.0",
+                "R": "500.0",
+                "S": "1100.0",
+                "T": "測試銀行(000) 合成驗收帳號 000-111-222333（切勿真實匯款）",
+                "U": "Open",
+                "V": "APPROVED v6 @ 2026-12-08T11:10:02.871Z [in_sha=nq/628Qx9ocNQx+ZVe1J+j3fZkji6zoYKF04LrYtDn8=]"
+              }
+            }
+          ],
+          "Members": [
+            {
+              "row": 1,
+              "cells": {
+                "A": "configured_member_id",
+                "B": "configured_name",
+                "C": "configured_phone",
+                "D": "configured_national_id",
+                "E": "configured_birthday",
+                "F": "configured_emergency_contact",
+                "G": "configured_bind_code",
+                "H": "member_action",
+                "I": "effective_member_snapshot_json",
+                "J": "effective_member_id",
+                "K": "effective_name",
+                "L": "effective_phone",
+                "M": "effective_national_id",
+                "N": "effective_birthday",
+                "O": "effective_emergency_contact",
+                "P": "effective_bind_code",
+                "Q": "line_sub",
+                "R": "bound_at",
+                "S": "bind_sig",
+                "T": "cmd_epoch",
+                "U": "member_audit_result"
+              }
+            },
+            {
+              "row": 2,
+              "cells": {
+                "A": "M001",
+                "B": "林志豪",
+                "C": "0900123456",
+                "D": "Z9000101",
+                "E": "1990-01-15",
+                "F": "林測試聯絡人 0900999101",
+                "I": "{\"member_id\":\"M001\",\"name\":\"林志豪\",\"phone\":\"0900123456\",\"national_id\":\"Z9000101\",\"birthday\":\"1990-01-15\",\"emergency_contact\":\"林測試聯絡人 0900999101\",\"snapshot_version\":1,\"updated_at\":\"2026-12-08T03:38:59.022Z\",\"sha256\":\"VSJpAbzNBmzGw+r22w02R9EsBinGVfHojd288Hr55yw=\"}",
+                "J": "M001",
+                "K": "林志豪",
+                "L": "0900123456",
+                "M": "Z9000101",
+                "N": "1990-01-15",
+                "O": "林測試聯絡人 0900999101",
+                "Q": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "R": "2026-12-08T11:09:36.122Z",
+                "S": "<REDACTED_HMAC_SIG:base64_len=44>",
+                "T": "2.0",
+                "U": "APPROVED v1 @ 2026-12-08T11:09:58.068Z [in_sha=0eacpI74rIKfOEmYAvHcIHsp8HAeZW4Im0BmYxWQv8k=]"
+              }
+            },
+            {
+              "row": 3,
+              "cells": {
+                "A": "M002",
+                "B": "陳缺證",
+                "C": "0900654321",
+                "E": "1991-06-20",
+                "F": "陳測試聯絡人 0900999202",
+                "I": "{\"member_id\":\"M002\",\"name\":\"陳缺證\",\"phone\":\"0900654321\",\"national_id\":\"\",\"birthday\":\"1991-06-20\",\"emergency_contact\":\"陳測試聯絡人 0900999202\",\"snapshot_version\":1,\"updated_at\":\"2026-12-08T03:39:00.454Z\",\"sha256\":\"pD2Vy7nYb+zkXk6rezxn/TUAPVP2Q8EI61cwuhczFNc=\"}",
+                "J": "M002",
+                "K": "陳缺證",
+                "L": "0900654321",
+                "N": "1991-06-20",
+                "O": "陳測試聯絡人 0900999202",
+                "T": "1.0",
+                "U": "UNBOUND_LOCKED @ 2026-12-08T11:06:40.791Z [in_sha=XEurvZAI6xu86pBkHM5V1KTF/i7Ji3f5BsKHGjC6zh8=]: 已解除綁定（待配發新碼）"
+              }
+            }
+          ],
+          "Registrations": [
+            {
+              "row": 1,
+              "cells": {
+                "A": "activity_id",
+                "B": "seq_no",
+                "C": "created_at",
+                "D": "line_sub",
+                "E": "role",
+                "F": "amount",
+                "G": "meal",
+                "H": "name",
+                "I": "phone",
+                "J": "national_id",
+                "K": "birthday",
+                "L": "emergency_contact",
+                "M": "last5",
+                "N": "last5_reported_at",
+                "O": "admin_action",
+                "P": "pay_status",
+                "Q": "notify_state",
+                "R": "notify_retry_key",
+                "S": "notified_at",
+                "T": "cmd_epoch",
+                "U": "admin_action_result"
+              }
+            },
+            {
+              "row": 2,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "1.0",
+                "C": "2026-12-08T04:15:15.201Z",
+                "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "E": "會員",
+                "F": "500.0",
+                "G": "葷",
+                "H": "林志豪",
+                "I": "0900123456",
+                "J": "Z9000101",
+                "K": "1990-01-15",
+                "L": "林測試聯絡人 0900999101",
+                "M": "01234",
+                "N": "2026-12-08T04:15:47.518Z",
+                "P": "取消",
+                "Q": "SENT",
+                "R": "d591508f-1570-4e56-b72f-d0fca1b5c72b",
+                "S": "2026-12-08T04:17:03.472Z",
+                "T": "4.0",
+                "U": "略過：此紀錄已處於取消終態"
+              }
+            },
+            {
+              "row": 3,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "2.0",
+                "C": "2026-12-08T04:55:01.000Z",
+                "D": "U00000000000000000000000000000002",
+                "E": "會員",
+                "F": "500.0",
+                "G": "葷",
+                "H": "陳",
+                "I": "0900111222",
+                "J": "Z9000202",
+                "K": "1991-02-02",
+                "L": "陳合成聯絡人 0900888222",
+                "P": "取消",
+                "Q": "EMPTY",
+                "T": "1.0",
+                "U": "核准：已標記為取消終態（釋出名額／順位）"
+              }
+            },
+            {
+              "row": 4,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "3.0",
+                "C": "2026-12-08T04:55:02.000Z",
+                "D": "U00000000000000000000000000000003",
+                "E": "非會員",
+                "F": "1100.0",
+                "G": "素",
+                "H": "王美",
+                "I": "0900222333",
+                "J": "Z9000303",
+                "K": "1992-03-03",
+                "L": "王合成聯絡人 0900888333",
+                "M": "09876",
+                "N": "2026-12-08T04:55:10.000Z",
+                "P": "取消",
+                "Q": "FAILED_RETRYABLE",
+                "R": "626a159d-ccae-490c-b03e-d2693c1264ef",
+                "T": "4.0",
+                "U": "拒絕：已取消紀錄為終態不得原列恢復或發送通知，請重新報名"
+              }
+            },
+            {
+              "row": 5,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "4.0",
+                "C": "2026-12-08T04:55:03.000Z",
+                "D": "U00000000000000000000000000000004",
+                "E": "非會員",
+                "F": "1100.0",
+                "G": "素",
+                "H": "歐陽修明",
+                "I": "0900333444",
+                "J": "Z9000404",
+                "K": "1993-04-04",
+                "L": "歐陽合成聯絡人 0900888444",
+                "P": "未繳",
+                "Q": "EMPTY",
+                "T": "2.0",
+                "U": "核准：已依候補第 1 順位遞補為正取（未繳）"
+              }
+            },
+            {
+              "row": 6,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "5.0",
+                "C": "2026-12-08T05:18:16.493Z",
+                "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "E": "會員",
+                "F": "500.0",
+                "G": "葷",
+                "H": "林志豪",
+                "I": "0900123456",
+                "J": "Z9000101",
+                "K": "1990-01-15",
+                "L": "林測試聯絡人 0900999101",
+                "M": "00508",
+                "N": "2026-12-08T05:36:24.475Z",
+                "P": "已繳",
+                "Q": "SENT",
+                "R": "528c10be-d94e-406e-9dfb-8c713d157709",
+                "S": "2026-12-08T07:53:22.879Z",
+                "T": "3.0",
+                "U": "核准：已確認收款已繳並完成收款通知推播（HTTP 200）"
+              }
+            },
+            {
+              "row": 7,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "1.0",
+                "C": "2026-12-08T10:50:06.609Z",
+                "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "E": "會員",
+                "F": "500.0",
+                "G": "葷",
+                "H": "林志豪",
+                "I": "0900123456",
+                "J": "Z9000101",
+                "K": "1990-01-15",
+                "L": "林測試聯絡人 0900999101",
+                "M": "00508",
+                "N": "2026-12-08T10:50:42.284Z",
+                "P": "取消",
+                "Q": "SENT",
+                "R": "ca270f8c-12d9-414b-9bbb-e8b50ae5f12d",
+                "S": "2026-12-08T10:54:45.977Z",
+                "T": "3.0",
+                "U": "拒絕：已取消紀錄為終態不得原列恢復或發送通知，請重新報名"
+              }
+            },
+            {
+              "row": 8,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "2.0",
+                "C": "2026-12-08T11:02:01.000Z",
+                "D": "U00000000000000000000000000000002",
+                "E": "會員",
+                "F": "500.0",
+                "G": "葷",
+                "H": "陳",
+                "I": "0900111222",
+                "J": "Z9000202",
+                "K": "1991-02-02",
+                "L": "陳合成聯絡人 0900888222",
+                "P": "取消",
+                "Q": "EMPTY",
+                "T": "1.0",
+                "U": "核准：已標記為取消終態（釋出名額／順位）"
+              }
+            },
+            {
+              "row": 9,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "3.0",
+                "C": "2026-12-08T11:02:02.000Z",
+                "D": "U00000000000000000000000000000003",
+                "E": "非會員",
+                "F": "1100.0",
+                "G": "素",
+                "H": "王美",
+                "I": "0900222333",
+                "J": "Z9000303",
+                "K": "1992-03-03",
+                "L": "王合成聯絡人 0900888333",
+                "M": "09876",
+                "N": "2026-12-08T11:02:10.000Z",
+                "P": "對帳中",
+                "Q": "EMPTY",
+                "T": "0.0"
+              }
+            },
+            {
+              "row": 10,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "4.0",
+                "C": "2026-12-08T11:02:03.000Z",
+                "D": "U00000000000000000000000000000004",
+                "E": "非會員",
+                "F": "1100.0",
+                "G": "素",
+                "H": "歐陽修明",
+                "I": "0900333444",
+                "J": "Z9000404",
+                "K": "1993-04-04",
+                "L": "歐陽合成聯絡人 0900888444",
+                "P": "取消",
+                "Q": "EMPTY",
+                "T": "2.0",
+                "U": "核准：已標記為取消終態（釋出名額／順位）"
+              }
+            },
+            {
+              "row": 11,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "5.0",
+                "C": "2026-12-08T11:10:24.644Z",
+                "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "E": "會員",
+                "F": "500.0",
+                "G": "素",
+                "H": "林志豪",
+                "I": "0900123456",
+                "J": "Z9000101",
+                "K": "1990-01-15",
+                "L": "林測試聯絡人 0900999101",
+                "P": "已繳",
+                "Q": "SENT",
+                "R": "15b1cabc-70c7-4643-a86c-16a53d7058f3",
+                "S": "2026-12-08T11:21:36.154Z",
+                "T": "5.0",
+                "U": "拒絕：通知狀態為 SENT，僅明確 4xx 未投遞（FAILED_RETRYABLE）允許重試（NTF-X1）"
+              }
+            }
+          ],
+          "Notifications": [
+            {
+              "row": 1,
+              "cells": {
+                "A": "log_at",
+                "B": "activity_id",
+                "C": "seq_no",
+                "D": "cmd_epoch",
+                "E": "notify_retry_key",
+                "F": "result_type",
+                "G": "http_status",
+                "H": "detail_message"
+              }
+            },
+            {
+              "row": 2,
+              "cells": {
+                "A": "2026-12-08T04:17:03.706Z",
+                "B": "2026-12-TEST-YMS",
+                "C": "1.0",
+                "D": "1.0",
+                "E": "d591508f-1570-4e56-b72f-d0fca1b5c72b",
+                "F": "SUCCESS",
+                "G": "200",
+                "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+              }
+            },
+            {
+              "row": 3,
+              "cells": {
+                "A": "2026-12-08T05:28:21.785Z",
+                "B": "2026-12-TEST-YMS",
+                "C": "3.0",
+                "D": "1.0",
+                "E": "626a159d-ccae-490c-b03e-d2693c1264ef",
+                "F": "FAILED",
+                "G": "400",
+                "H": "LINE rejected pre-delivery (HTTP 400, JSON error body discarded)"
+              }
+            },
+            {
+              "row": 4,
+              "cells": {
+                "A": "2026-12-08T07:53:23.068Z",
+                "B": "2026-12-TEST-YMS",
+                "C": "5.0",
+                "D": "3.0",
+                "E": "528c10be-d94e-406e-9dfb-8c713d157709",
+                "F": "SUCCESS",
+                "G": "200",
+                "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+              }
+            },
+            {
+              "row": 5,
+              "cells": {
+                "A": "2026-12-08T10:54:46.164Z",
+                "B": "2026-12-GATE07-V12",
+                "C": "1.0",
+                "D": "1.0",
+                "E": "ca270f8c-12d9-414b-9bbb-e8b50ae5f12d",
+                "F": "SUCCESS",
+                "G": "200",
+                "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+              }
+            },
+            {
+              "row": 6,
+              "cells": {
+                "A": "2026-12-08T11:19:12.105Z",
+                "B": "2026-12-GATE07-V12",
+                "C": "5.0",
+                "D": "3.0",
+                "E": "f1648baa-9ddf-48fd-9d48-e6cf55b82b61",
+                "F": "FAILED",
+                "G": "401",
+                "H": "LINE rejected pre-delivery (HTTP 401, JSON error body discarded)"
+              }
+            },
+            {
+              "row": 7,
+              "cells": {
+                "A": "2026-12-08T11:21:36.276Z",
+                "B": "2026-12-GATE07-V12",
+                "C": "5.0",
+                "D": "4.0",
+                "E": "15b1cabc-70c7-4643-a86c-16a53d7058f3",
+                "F": "SUCCESS",
+                "G": "200",
+                "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+              }
+            }
+          ]
+        }
+      },
+      "closed_paid_cancelled_and_waitlist_requests_C01_to_C10": [
+        {
+          "label": "C01_report_last5_on_paid_rejected_AC05b11",
+          "at_utc": "2026-12-08T13:44:34.209Z",
+          "http_status": 200,
+          "request": {
+            "action": "report_last5",
+            "id_token": "<REDACTED_VALID_LIFF_ID_TOKEN>",
+            "last5": "09999"
+          },
+          "response": {
+            "status": "error",
+            "backend_version": "gas-008654ea5c70-v12",
+            "error": {
+              "code": "INVALID_PAY_STATUS_FOR_LAST5",
+              "message": "目前報名狀態（候補、已繳或已取消）不允許回報或變更匯款末五碼。",
+              "retryable": false
+            }
+          }
+        },
+        {
+          "label": "C02_closed_me_query_AC06b3",
+          "at_utc": "2026-12-08T13:46:29.136Z",
+          "http_status": 200,
+          "request": {
+            "action": "me_query",
+            "id_token": "<REDACTED_VALID_LIFF_ID_TOKEN>"
+          },
+          "response": {
+            "status": "success",
+            "backend_version": "gas-008654ea5c70-v12",
+            "activity": {
+              "activity_id": "2026-12-GATE07-V12",
+              "title": "12月七星山主東峰縱走（Gate7正式驗收場）",
+              "datetime": "2026-12-28 07:30",
+              "location": "捷運劍潭站 1 號出口（合成驗收集合點）",
+              "description": "Gate 7 正式合併版本 @12 端對端驗收合成測試場次（零真實個資）",
+              "effective_max_people": 2,
+              "member_price": 500,
+              "guest_price": 1100,
+              "bank_info": "測試銀行(000) 合成驗收帳號 000-111-222333（切勿真實匯款）",
+              "status": "Closed"
+            },
+            "stats": {
+              "confirmed_count": 2,
+              "waitlist_count": 0,
+              "confirmed_meat_count": 0,
+              "confirmed_veg_count": 2
+            },
+            "participants": [
+              {
+                "seq_no": 3,
+                "masked_name": "王Ｏ",
+                "role": "非會員",
+                "meal": "素",
+                "pay_status": "對帳中"
+              },
+              {
+                "seq_no": 5,
+                "masked_name": "林Ｏ豪",
+                "role": "會員",
+                "meal": "素",
+                "pay_status": "已繳"
+              }
+            ],
+            "me": {
+              "is_member": true,
+              "masked_name": "林Ｏ豪",
+              "applicable_price": 500,
+              "registration": {
+                "seq_no": 5,
+                "role": "會員",
+                "meal": "素",
+                "amount": 500,
+                "pay_status": "已繳",
+                "last5": ""
+              }
+            }
+          }
+        },
+        {
+          "label": "C03_closed_register_rejected_AC03a1_AC06b3",
+          "at_utc": "2026-12-08T13:46:37.763Z",
+          "http_status": 200,
+          "request": {
+            "action": "register",
+            "id_token": "<REDACTED_VALID_LIFF_ID_TOKEN>",
+            "meal": "葷"
+          },
+          "response": {
+            "status": "error",
+            "backend_version": "gas-008654ea5c70-v12",
+            "error": {
+              "code": "ACTIVITY_CLOSED",
+              "message": "本場活動目前已截止報名。",
+              "retryable": false
+            }
+          }
+        },
+        {
+          "label": "C04_closed_report_last5_rejected_AC05b3_AC06b3",
+          "at_utc": "2026-12-08T13:46:45.023Z",
+          "http_status": 200,
+          "request": {
+            "action": "report_last5",
+            "id_token": "<REDACTED_VALID_LIFF_ID_TOKEN>",
+            "last5": "09999"
+          },
+          "response": {
+            "status": "error",
+            "backend_version": "gas-008654ea5c70-v12",
+            "error": {
+              "code": "ACTIVITY_CLOSED",
+              "message": "本場活動已截止，停止受理匯款末五碼回報或修改。",
+              "retryable": false
+            }
+          }
+        },
+        {
+          "label": "C05_cancelled_report_last5_rejected_AC05b12",
+          "at_utc": "2026-12-08T13:48:42.653Z",
+          "http_status": 200,
+          "request": {
+            "action": "report_last5",
+            "id_token": "<REDACTED_VALID_LIFF_ID_TOKEN>",
+            "last5": "09999"
+          },
+          "response": {
+            "status": "error",
+            "backend_version": "gas-008654ea5c70-v12",
+            "error": {
+              "code": "INVALID_PAY_STATUS_FOR_LAST5",
+              "message": "目前報名狀態（候補、已繳或已取消）不允許回報或變更匯款末五碼。",
+              "retryable": false
+            }
+          }
+        },
+        {
+          "label": "C06_bind_incomplete_member_M002",
+          "at_utc": "2026-12-08T13:48:49.985Z",
+          "http_status": 200,
+          "request": {
+            "action": "bind_member",
+            "id_token": "<REDACTED_VALID_LIFF_ID_TOKEN>",
+            "name": "陳缺證",
+            "phone": "0900654321",
+            "bind_code": "M2INC9"
+          },
+          "response": {
+            "status": "error",
+            "backend_version": "gas-008654ea5c70-v12",
+            "error": {
+              "code": "STORAGE_OR_INTERNAL_ERROR",
+              "message": "系統內部處理異常，請稍後再試。",
+              "retryable": false
+            }
+          }
+        },
+        {
+          "label": "C07_incomplete_member_register_rejected_AC03a3",
+          "at_utc": "2026-12-08T13:49:09.523Z",
+          "http_status": 200,
+          "request": {
+            "action": "register",
+            "id_token": "<REDACTED_VALID_LIFF_ID_TOKEN>",
+            "meal": "葷"
+          },
+          "response": {
+            "status": "error",
+            "backend_version": "gas-008654ea5c70-v12",
+            "error": {
+              "code": "INVALID_INPUT",
+              "message": "非會員報名請完整填寫正確之姓名、手機與全部投保必要資料。",
+              "retryable": false
+            }
+          }
+        },
+        {
+          "label": "C08_rebind_M001",
+          "at_utc": "2026-12-08T13:56:14.714Z",
+          "http_status": 200,
+          "request": {
+            "action": "bind_member",
+            "id_token": "<REDACTED_VALID_LIFF_ID_TOKEN>",
+            "name": "林志豪",
+            "phone": "0900123456",
+            "bind_code": "M1FIN8"
+          },
+          "response": {
+            "status": "success",
+            "backend_version": "gas-008654ea5c70-v12",
+            "binding": {
+              "is_member": true,
+              "masked_name": "林Ｏ豪",
+              "bound_at": "2026-12-08T13:56:13.578Z"
+            }
+          }
+        },
+        {
+          "label": "C09_register_into_waitlist_seq6",
+          "at_utc": "2026-12-08T13:56:22.807Z",
+          "http_status": 200,
+          "request": {
+            "action": "register",
+            "id_token": "<REDACTED_VALID_LIFF_ID_TOKEN>",
+            "meal": "素"
+          },
+          "response": {
+            "status": "success",
+            "backend_version": "gas-008654ea5c70-v12",
+            "registration": {
+              "seq_no": 6,
+              "role": "會員",
+              "meal": "素",
+              "amount": 500,
+              "pay_status": "候補",
+              "last5": ""
+            }
+          }
+        },
+        {
+          "label": "C10_waitlist_report_last5_rejected_AC05b10",
+          "at_utc": "2026-12-08T13:56:31.644Z",
+          "http_status": 200,
+          "request": {
+            "action": "report_last5",
+            "id_token": "<REDACTED_VALID_LIFF_ID_TOKEN>",
+            "last5": "09999"
+          },
+          "response": {
+            "status": "error",
+            "backend_version": "gas-008654ea5c70-v12",
+            "error": {
+              "code": "INVALID_PAY_STATUS_FOR_LAST5",
+              "message": "目前報名狀態（候補、已繳或已取消）不允許回報或變更匯款末五碼。",
+              "retryable": false
+            }
+          }
+        }
+      ],
+      "waitlist_seq6_after_C10_sheet_snapshot": {
+        "captured_at_utc": "2026-12-08T13:56:55.687Z",
+        "label": "part3_c10_waitlist_seq6",
+        "canonical_4tabs_sha256": "89b4215ff346c2681bf681ea2a22ecbec368d46ab94d90d9a5bf3f9ac1c6c0cd",
+        "tabs": {
+          "Activities": [
+            {
+              "row": 1,
+              "cells": {
+                "A": "configured_activity_id",
+                "B": "configured_title",
+                "C": "configured_datetime",
+                "D": "configured_location",
+                "E": "configured_description",
+                "F": "configured_max_people",
+                "G": "configured_member_price",
+                "H": "configured_guest_price",
+                "I": "configured_bank_info",
+                "J": "configured_status",
+                "K": "effective_snapshot_json",
+                "L": "effective_activity_id",
+                "M": "effective_title",
+                "N": "effective_datetime",
+                "O": "effective_location",
+                "P": "effective_description",
+                "Q": "effective_max_people",
+                "R": "effective_member_price",
+                "S": "effective_guest_price",
+                "T": "effective_bank_info",
+                "U": "effective_status",
+                "V": "config_audit_result"
+              }
+            },
+            {
+              "row": 2,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "12月大屯主峰連走（隔離合成測試場）",
+                "C": "2026-12-27 07:30",
+                "D": "捷運劍潭站 1 號出口（合成測試集合點）",
+                "E": "合成測試活動：請攜帶雨具、頭燈與飲水（本場次僅供隔離測試，不含真實個資）",
+                "F": "4.0",
+                "G": "500.0",
+                "H": "1100.0",
+                "I": "測試銀行(000) 合成測試帳號 000-000-000000（切勿真實匯款）",
+                "J": "Closed",
+                "K": "{\"activity_id\":\"2026-12-TEST-YMS\",\"title\":\"12月大屯主峰連走（隔離合成測試場）\",\"datetime\":\"2026-12-27 07:30\",\"location\":\"捷運劍潭站 1 號出口（合成測試集合點）\",\"description\":\"合成測試活動：請攜帶雨具、頭燈與飲水（本場次僅供隔離測試，不含真實個資）\",\"effective_max_people\":4,\"member_price\":500,\"guest_price\":1100,\"bank_info\":\"測試銀行(000) 合成測試帳號 000-000-000000（切勿真實匯款）\",\"status\":\"Closed\",\"snapshot_version\":8,\"updated_at\":\"2026-12-08T10:24:47.717Z\",\"sha256\":\"dqiInYtXiWoLvTjHc26tyClyrwC2yulKN8BBB3AlUig=\"}",
+                "L": "2026-12-TEST-YMS",
+                "M": "12月大屯主峰連走（隔離合成測試場）",
+                "N": "2026-12-27 07:30",
+                "O": "捷運劍潭站 1 號出口（合成測試集合點）",
+                "P": "合成測試活動：請攜帶雨具、頭燈與飲水（本場次僅供隔離測試，不含真實個資）",
+                "Q": "4.0",
+                "R": "500.0",
+                "S": "1100.0",
+                "T": "測試銀行(000) 合成測試帳號 000-000-000000（切勿真實匯款）",
+                "U": "Closed",
+                "V": "APPROVED v8 @ 2026-12-08T10:24:47.717Z [in_sha=WCzUw/EOCSeWJAAJXsCdYpRgBELIFHfukGRD9+31/vY=]"
+              }
+            },
+            {
+              "row": 3,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "12月七星山主東峰縱走（Gate7正式驗收場）",
+                "C": "2026-12-28 07:30",
+                "D": "捷運劍潭站 1 號出口（合成驗收集合點）",
+                "E": "Gate 7 正式合併版本 @12 端對端驗收合成測試場次（零真實個資・階段2）",
+                "F": "1.0",
+                "G": "500.0",
+                "H": "1100.0",
+                "I": "測試銀行(000) 合成驗收帳號 000-111-222333（切勿真實匯款）",
+                "J": "Open",
+                "K": "{\"activity_id\":\"2026-12-GATE07-V12\",\"title\":\"12月七星山主東峰縱走（Gate7正式驗收場）\",\"datetime\":\"2026-12-28 07:30\",\"location\":\"捷運劍潭站 1 號出口（合成驗收集合點）\",\"description\":\"Gate 7 正式合併版本 @12 端對端驗收合成測試場次（零真實個資・階段2）\",\"effective_max_people\":1,\"member_price\":500,\"guest_price\":1100,\"bank_info\":\"測試銀行(000) 合成驗收帳號 000-111-222333（切勿真實匯款）\",\"status\":\"Open\",\"snapshot_version\":10,\"updated_at\":\"2026-12-08T13:56:00.872Z\",\"sha256\":\"2ecRrOauvHDbiQVeQcJLxP4Sj/htN1i6PDLS6LmO6cw=\"}",
+                "L": "2026-12-GATE07-V12",
+                "M": "12月七星山主東峰縱走（Gate7正式驗收場）",
+                "N": "2026-12-28 07:30",
+                "O": "捷運劍潭站 1 號出口（合成驗收集合點）",
+                "P": "Gate 7 正式合併版本 @12 端對端驗收合成測試場次（零真實個資・階段2）",
+                "Q": "1.0",
+                "R": "500.0",
+                "S": "1100.0",
+                "T": "測試銀行(000) 合成驗收帳號 000-111-222333（切勿真實匯款）",
+                "U": "Open",
+                "V": "APPROVED v10 @ 2026-12-08T13:56:00.872Z [in_sha=OKUgExCtJgvQ+rCbM7jFApGzzLEFbtUFlxLMASk80Ic=]"
+              }
+            }
+          ],
+          "Members": [
+            {
+              "row": 1,
+              "cells": {
+                "A": "configured_member_id",
+                "B": "configured_name",
+                "C": "configured_phone",
+                "D": "configured_national_id",
+                "E": "configured_birthday",
+                "F": "configured_emergency_contact",
+                "G": "configured_bind_code",
+                "H": "member_action",
+                "I": "effective_member_snapshot_json",
+                "J": "effective_member_id",
+                "K": "effective_name",
+                "L": "effective_phone",
+                "M": "effective_national_id",
+                "N": "effective_birthday",
+                "O": "effective_emergency_contact",
+                "P": "effective_bind_code",
+                "Q": "line_sub",
+                "R": "bound_at",
+                "S": "bind_sig",
+                "T": "cmd_epoch",
+                "U": "member_audit_result"
+              }
+            },
+            {
+              "row": 2,
+              "cells": {
+                "A": "M001",
+                "B": "林志豪",
+                "C": "0900123456",
+                "D": "Z9000101",
+                "E": "1990-01-15",
+                "F": "林測試聯絡人 0900999101",
+                "I": "{\"member_id\":\"M001\",\"name\":\"林志豪\",\"phone\":\"0900123456\",\"national_id\":\"Z9000101\",\"birthday\":\"1990-01-15\",\"emergency_contact\":\"林測試聯絡人 0900999101\",\"snapshot_version\":1,\"updated_at\":\"2026-12-08T03:38:59.022Z\",\"sha256\":\"VSJpAbzNBmzGw+r22w02R9EsBinGVfHojd288Hr55yw=\"}",
+                "J": "M001",
+                "K": "林志豪",
+                "L": "0900123456",
+                "M": "Z9000101",
+                "N": "1990-01-15",
+                "O": "林測試聯絡人 0900999101",
+                "Q": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "R": "2026-12-08T13:56:13.578Z",
+                "S": "<REDACTED_HMAC_SIG:base64_len=44>",
+                "T": "3.0",
+                "U": "APPROVED_ISSUED_CODE v1 @ 2026-12-08T13:55:09.204Z [in_sha=kvAfMXOKBtm/Sx7hr26mRKYA7VyfqCtRxjt11rojYg4=]"
+              }
+            },
+            {
+              "row": 3,
+              "cells": {
+                "A": "M002",
+                "B": "陳缺證",
+                "C": "0900654321",
+                "E": "1991-06-20",
+                "F": "陳測試聯絡人 0900999202",
+                "G": "M2INC9",
+                "I": "{\"member_id\":\"M002\",\"name\":\"陳缺證\",\"phone\":\"0900654321\",\"national_id\":\"\",\"birthday\":\"1991-06-20\",\"emergency_contact\":\"陳測試聯絡人 0900999202\",\"snapshot_version\":1,\"updated_at\":\"2026-12-08T03:39:00.454Z\",\"sha256\":\"pD2Vy7nYb+zkXk6rezxn/TUAPVP2Q8EI61cwuhczFNc=\"}",
+                "J": "M002",
+                "K": "陳缺證",
+                "L": "0900654321",
+                "N": "1991-06-20",
+                "O": "陳測試聯絡人 0900999202",
+                "P": "M2INC9",
+                "T": "2.0",
+                "U": "UNBOUND_REISSUED @ 2026-12-08T13:55:02.821Z [in_sha=+qDnBukIKHk55blTjTiYk8oS0/r3IuHon4XtxeUbHU0=]: 已解除綁定並啟用新綁定碼"
+              }
+            }
+          ],
+          "Registrations": [
+            {
+              "row": 1,
+              "cells": {
+                "A": "activity_id",
+                "B": "seq_no",
+                "C": "created_at",
+                "D": "line_sub",
+                "E": "role",
+                "F": "amount",
+                "G": "meal",
+                "H": "name",
+                "I": "phone",
+                "J": "national_id",
+                "K": "birthday",
+                "L": "emergency_contact",
+                "M": "last5",
+                "N": "last5_reported_at",
+                "O": "admin_action",
+                "P": "pay_status",
+                "Q": "notify_state",
+                "R": "notify_retry_key",
+                "S": "notified_at",
+                "T": "cmd_epoch",
+                "U": "admin_action_result"
+              }
+            },
+            {
+              "row": 2,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "1.0",
+                "C": "2026-12-08T04:15:15.201Z",
+                "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "E": "會員",
+                "F": "500.0",
+                "G": "葷",
+                "H": "林志豪",
+                "I": "0900123456",
+                "J": "Z9000101",
+                "K": "1990-01-15",
+                "L": "林測試聯絡人 0900999101",
+                "M": "01234",
+                "N": "2026-12-08T04:15:47.518Z",
+                "P": "取消",
+                "Q": "SENT",
+                "R": "d591508f-1570-4e56-b72f-d0fca1b5c72b",
+                "S": "2026-12-08T04:17:03.472Z",
+                "T": "4.0",
+                "U": "略過：此紀錄已處於取消終態"
+              }
+            },
+            {
+              "row": 3,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "2.0",
+                "C": "2026-12-08T04:55:01.000Z",
+                "D": "U00000000000000000000000000000002",
+                "E": "會員",
+                "F": "500.0",
+                "G": "葷",
+                "H": "陳",
+                "I": "0900111222",
+                "J": "Z9000202",
+                "K": "1991-02-02",
+                "L": "陳合成聯絡人 0900888222",
+                "P": "取消",
+                "Q": "EMPTY",
+                "T": "1.0",
+                "U": "核准：已標記為取消終態（釋出名額／順位）"
+              }
+            },
+            {
+              "row": 4,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "3.0",
+                "C": "2026-12-08T04:55:02.000Z",
+                "D": "U00000000000000000000000000000003",
+                "E": "非會員",
+                "F": "1100.0",
+                "G": "素",
+                "H": "王美",
+                "I": "0900222333",
+                "J": "Z9000303",
+                "K": "1992-03-03",
+                "L": "王合成聯絡人 0900888333",
+                "M": "09876",
+                "N": "2026-12-08T04:55:10.000Z",
+                "P": "取消",
+                "Q": "FAILED_RETRYABLE",
+                "R": "626a159d-ccae-490c-b03e-d2693c1264ef",
+                "T": "4.0",
+                "U": "拒絕：已取消紀錄為終態不得原列恢復或發送通知，請重新報名"
+              }
+            },
+            {
+              "row": 5,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "4.0",
+                "C": "2026-12-08T04:55:03.000Z",
+                "D": "U00000000000000000000000000000004",
+                "E": "非會員",
+                "F": "1100.0",
+                "G": "素",
+                "H": "歐陽修明",
+                "I": "0900333444",
+                "J": "Z9000404",
+                "K": "1993-04-04",
+                "L": "歐陽合成聯絡人 0900888444",
+                "P": "未繳",
+                "Q": "EMPTY",
+                "T": "2.0",
+                "U": "核准：已依候補第 1 順位遞補為正取（未繳）"
+              }
+            },
+            {
+              "row": 6,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "5.0",
+                "C": "2026-12-08T05:18:16.493Z",
+                "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "E": "會員",
+                "F": "500.0",
+                "G": "葷",
+                "H": "林志豪",
+                "I": "0900123456",
+                "J": "Z9000101",
+                "K": "1990-01-15",
+                "L": "林測試聯絡人 0900999101",
+                "M": "00508",
+                "N": "2026-12-08T05:36:24.475Z",
+                "P": "已繳",
+                "Q": "SENT",
+                "R": "528c10be-d94e-406e-9dfb-8c713d157709",
+                "S": "2026-12-08T07:53:22.879Z",
+                "T": "3.0",
+                "U": "核准：已確認收款已繳並完成收款通知推播（HTTP 200）"
+              }
+            },
+            {
+              "row": 7,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "1.0",
+                "C": "2026-12-08T10:50:06.609Z",
+                "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "E": "會員",
+                "F": "500.0",
+                "G": "葷",
+                "H": "林志豪",
+                "I": "0900123456",
+                "J": "Z9000101",
+                "K": "1990-01-15",
+                "L": "林測試聯絡人 0900999101",
+                "M": "00508",
+                "N": "2026-12-08T10:50:42.284Z",
+                "P": "取消",
+                "Q": "SENT",
+                "R": "ca270f8c-12d9-414b-9bbb-e8b50ae5f12d",
+                "S": "2026-12-08T10:54:45.977Z",
+                "T": "3.0",
+                "U": "拒絕：已取消紀錄為終態不得原列恢復或發送通知，請重新報名"
+              }
+            },
+            {
+              "row": 8,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "2.0",
+                "C": "2026-12-08T11:02:01.000Z",
+                "D": "U00000000000000000000000000000002",
+                "E": "會員",
+                "F": "500.0",
+                "G": "葷",
+                "H": "陳",
+                "I": "0900111222",
+                "J": "Z9000202",
+                "K": "1991-02-02",
+                "L": "陳合成聯絡人 0900888222",
+                "P": "取消",
+                "Q": "EMPTY",
+                "T": "1.0",
+                "U": "核准：已標記為取消終態（釋出名額／順位）"
+              }
+            },
+            {
+              "row": 9,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "3.0",
+                "C": "2026-12-08T11:02:02.000Z",
+                "D": "U00000000000000000000000000000003",
+                "E": "非會員",
+                "F": "1100.0",
+                "G": "素",
+                "H": "王美",
+                "I": "0900222333",
+                "J": "Z9000303",
+                "K": "1992-03-03",
+                "L": "王合成聯絡人 0900888333",
+                "M": "09876",
+                "N": "2026-12-08T11:02:10.000Z",
+                "P": "對帳中",
+                "Q": "EMPTY",
+                "T": "0.0"
+              }
+            },
+            {
+              "row": 10,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "4.0",
+                "C": "2026-12-08T11:02:03.000Z",
+                "D": "U00000000000000000000000000000004",
+                "E": "非會員",
+                "F": "1100.0",
+                "G": "素",
+                "H": "歐陽修明",
+                "I": "0900333444",
+                "J": "Z9000404",
+                "K": "1993-04-04",
+                "L": "歐陽合成聯絡人 0900888444",
+                "P": "取消",
+                "Q": "EMPTY",
+                "T": "2.0",
+                "U": "核准：已標記為取消終態（釋出名額／順位）"
+              }
+            },
+            {
+              "row": 11,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "5.0",
+                "C": "2026-12-08T11:10:24.644Z",
+                "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "E": "會員",
+                "F": "500.0",
+                "G": "素",
+                "H": "林志豪",
+                "I": "0900123456",
+                "J": "Z9000101",
+                "K": "1990-01-15",
+                "L": "林測試聯絡人 0900999101",
+                "P": "取消",
+                "Q": "SENT",
+                "R": "15b1cabc-70c7-4643-a86c-16a53d7058f3",
+                "S": "2026-12-08T11:21:36.154Z",
+                "T": "6.0",
+                "U": "核准：已標記為取消終態（釋出名額／順位）"
+              }
+            },
+            {
+              "row": 12,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "6.0",
+                "C": "2026-12-08T13:56:22.306Z",
+                "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "E": "會員",
+                "F": "500.0",
+                "G": "素",
+                "H": "林志豪",
+                "I": "0900123456",
+                "J": "Z9000101",
+                "K": "1990-01-15",
+                "L": "林測試聯絡人 0900999101",
+                "P": "候補",
+                "Q": "EMPTY",
+                "T": "0.0"
+              }
+            }
+          ],
+          "Notifications": [
+            {
+              "row": 1,
+              "cells": {
+                "A": "log_at",
+                "B": "activity_id",
+                "C": "seq_no",
+                "D": "cmd_epoch",
+                "E": "notify_retry_key",
+                "F": "result_type",
+                "G": "http_status",
+                "H": "detail_message"
+              }
+            },
+            {
+              "row": 2,
+              "cells": {
+                "A": "2026-12-08T04:17:03.706Z",
+                "B": "2026-12-TEST-YMS",
+                "C": "1.0",
+                "D": "1.0",
+                "E": "d591508f-1570-4e56-b72f-d0fca1b5c72b",
+                "F": "SUCCESS",
+                "G": "200",
+                "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+              }
+            },
+            {
+              "row": 3,
+              "cells": {
+                "A": "2026-12-08T05:28:21.785Z",
+                "B": "2026-12-TEST-YMS",
+                "C": "3.0",
+                "D": "1.0",
+                "E": "626a159d-ccae-490c-b03e-d2693c1264ef",
+                "F": "FAILED",
+                "G": "400",
+                "H": "LINE rejected pre-delivery (HTTP 400, JSON error body discarded)"
+              }
+            },
+            {
+              "row": 4,
+              "cells": {
+                "A": "2026-12-08T07:53:23.068Z",
+                "B": "2026-12-TEST-YMS",
+                "C": "5.0",
+                "D": "3.0",
+                "E": "528c10be-d94e-406e-9dfb-8c713d157709",
+                "F": "SUCCESS",
+                "G": "200",
+                "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+              }
+            },
+            {
+              "row": 5,
+              "cells": {
+                "A": "2026-12-08T10:54:46.164Z",
+                "B": "2026-12-GATE07-V12",
+                "C": "1.0",
+                "D": "1.0",
+                "E": "ca270f8c-12d9-414b-9bbb-e8b50ae5f12d",
+                "F": "SUCCESS",
+                "G": "200",
+                "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+              }
+            },
+            {
+              "row": 6,
+              "cells": {
+                "A": "2026-12-08T11:19:12.105Z",
+                "B": "2026-12-GATE07-V12",
+                "C": "5.0",
+                "D": "3.0",
+                "E": "f1648baa-9ddf-48fd-9d48-e6cf55b82b61",
+                "F": "FAILED",
+                "G": "401",
+                "H": "LINE rejected pre-delivery (HTTP 401, JSON error body discarded)"
+              }
+            },
+            {
+              "row": 7,
+              "cells": {
+                "A": "2026-12-08T11:21:36.276Z",
+                "B": "2026-12-GATE07-V12",
+                "C": "5.0",
+                "D": "4.0",
+                "E": "15b1cabc-70c7-4643-a86c-16a53d7058f3",
+                "F": "SUCCESS",
+                "G": "200",
+                "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+              }
+            }
+          ]
+        }
+      },
+      "incomplete_member_m002_and_seq7_requests_D01_to_D04": [
+        {
+          "label": "D01_bind_incomplete_member_M002",
+          "at_utc": "2026-12-08T14:09:35.001Z",
+          "http_status": 200,
+          "request": {
+            "action": "bind_member",
+            "id_token": "<REDACTED_VALID_LIFF_ID_TOKEN>",
+            "name": "陳缺證",
+            "phone": "0900654321",
+            "bind_code": "M2INC9"
+          },
+          "response": {
+            "status": "success",
+            "backend_version": "gas-008654ea5c70-v12",
+            "binding": {
+              "is_member": true,
+              "masked_name": "陳Ｏ證",
+              "bound_at": "2026-12-08T14:09:34.188Z"
+            }
+          }
+        },
+        {
+          "label": "D02_incomplete_member_register_rejected_AC03a3",
+          "at_utc": "2026-12-08T14:09:43.248Z",
+          "http_status": 200,
+          "request": {
+            "action": "register",
+            "id_token": "<REDACTED_VALID_LIFF_ID_TOKEN>",
+            "meal": "葷"
+          },
+          "response": {
+            "status": "error",
+            "backend_version": "gas-008654ea5c70-v12",
+            "error": {
+              "code": "INCOMPLETE_MEMBER_PROFILE",
+              "message": "社員名冊內之投保必要資料（身分證、生日或緊急聯絡人）尚未齊備，請聯繫幹部補齊後再報名。",
+              "retryable": false
+            }
+          }
+        },
+        {
+          "label": "D03_rebind_M001_clean",
+          "at_utc": "2026-12-08T14:13:12.322Z",
+          "http_status": 200,
+          "request": {
+            "action": "bind_member",
+            "id_token": "<REDACTED_VALID_LIFF_ID_TOKEN>",
+            "name": "林志豪",
+            "phone": "0900123456",
+            "bind_code": "M1END9"
+          },
+          "response": {
+            "status": "success",
+            "backend_version": "gas-008654ea5c70-v12",
+            "binding": {
+              "is_member": true,
+              "masked_name": "林Ｏ豪",
+              "bound_at": "2026-12-08T14:13:09.158Z"
+            }
+          }
+        },
+        {
+          "label": "D04_register_seq7_for_AC07b1",
+          "at_utc": "2026-12-08T14:13:21.672Z",
+          "http_status": 200,
+          "request": {
+            "action": "register",
+            "id_token": "<REDACTED_VALID_LIFF_ID_TOKEN>",
+            "meal": "素"
+          },
+          "response": {
+            "status": "success",
+            "backend_version": "gas-008654ea5c70-v12",
+            "registration": {
+              "seq_no": 7,
+              "role": "會員",
+              "meal": "素",
+              "amount": 500,
+              "pay_status": "未繳",
+              "last5": ""
+            }
+          }
+        }
+      ],
+      "m002_bound_zero_registration_added_sheet_snapshot": {
+        "captured_at_utc": "2026-12-08T14:10:37.413Z",
+        "label": "m002_bound_after_d02_zero_reg_added",
+        "canonical_4tabs_sha256": "54992916f5e130d5bb612f1e089ec9916b8e2eba84000e08bdf3c843c87ed883",
+        "tabs": {
+          "Activities": [
+            {
+              "row": 1,
+              "cells": {
+                "A": "configured_activity_id",
+                "B": "configured_title",
+                "C": "configured_datetime",
+                "D": "configured_location",
+                "E": "configured_description",
+                "F": "configured_max_people",
+                "G": "configured_member_price",
+                "H": "configured_guest_price",
+                "I": "configured_bank_info",
+                "J": "configured_status",
+                "K": "effective_snapshot_json",
+                "L": "effective_activity_id",
+                "M": "effective_title",
+                "N": "effective_datetime",
+                "O": "effective_location",
+                "P": "effective_description",
+                "Q": "effective_max_people",
+                "R": "effective_member_price",
+                "S": "effective_guest_price",
+                "T": "effective_bank_info",
+                "U": "effective_status",
+                "V": "config_audit_result"
+              }
+            },
+            {
+              "row": 2,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "12月大屯主峰連走（隔離合成測試場）",
+                "C": "2026-12-27 07:30",
+                "D": "捷運劍潭站 1 號出口（合成測試集合點）",
+                "E": "合成測試活動：請攜帶雨具、頭燈與飲水（本場次僅供隔離測試，不含真實個資）",
+                "F": "4.0",
+                "G": "500.0",
+                "H": "1100.0",
+                "I": "測試銀行(000) 合成測試帳號 000-000-000000（切勿真實匯款）",
+                "J": "Closed",
+                "K": "{\"activity_id\":\"2026-12-TEST-YMS\",\"title\":\"12月大屯主峰連走（隔離合成測試場）\",\"datetime\":\"2026-12-27 07:30\",\"location\":\"捷運劍潭站 1 號出口（合成測試集合點）\",\"description\":\"合成測試活動：請攜帶雨具、頭燈與飲水（本場次僅供隔離測試，不含真實個資）\",\"effective_max_people\":4,\"member_price\":500,\"guest_price\":1100,\"bank_info\":\"測試銀行(000) 合成測試帳號 000-000-000000（切勿真實匯款）\",\"status\":\"Closed\",\"snapshot_version\":8,\"updated_at\":\"2026-12-08T10:24:47.717Z\",\"sha256\":\"dqiInYtXiWoLvTjHc26tyClyrwC2yulKN8BBB3AlUig=\"}",
+                "L": "2026-12-TEST-YMS",
+                "M": "12月大屯主峰連走（隔離合成測試場）",
+                "N": "2026-12-27 07:30",
+                "O": "捷運劍潭站 1 號出口（合成測試集合點）",
+                "P": "合成測試活動：請攜帶雨具、頭燈與飲水（本場次僅供隔離測試，不含真實個資）",
+                "Q": "4.0",
+                "R": "500.0",
+                "S": "1100.0",
+                "T": "測試銀行(000) 合成測試帳號 000-000-000000（切勿真實匯款）",
+                "U": "Closed",
+                "V": "APPROVED v8 @ 2026-12-08T10:24:47.717Z [in_sha=WCzUw/EOCSeWJAAJXsCdYpRgBELIFHfukGRD9+31/vY=]"
+              }
+            },
+            {
+              "row": 3,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "12月七星山主東峰縱走（Gate7正式驗收場）",
+                "C": "2026-12-28 07:30",
+                "D": "捷運劍潭站 1 號出口（合成驗收集合點）",
+                "E": "Gate 7 正式合併版本 @12 端對端驗收合成測試場次（零真實個資）",
+                "F": "2.0",
+                "G": "500.0",
+                "H": "1100.0",
+                "I": "測試銀行(000) 合成驗收帳號 000-111-222333（切勿真實匯款）",
+                "J": "Open",
+                "K": "{\"activity_id\":\"2026-12-GATE07-V12\",\"title\":\"12月七星山主東峰縱走（Gate7正式驗收場）\",\"datetime\":\"2026-12-28 07:30\",\"location\":\"捷運劍潭站 1 號出口（合成驗收集合點）\",\"description\":\"Gate 7 正式合併版本 @12 端對端驗收合成測試場次（零真實個資）\",\"effective_max_people\":2,\"member_price\":500,\"guest_price\":1100,\"bank_info\":\"測試銀行(000) 合成驗收帳號 000-111-222333（切勿真實匯款）\",\"status\":\"Open\",\"snapshot_version\":11,\"updated_at\":\"2026-12-08T13:57:45.797Z\",\"sha256\":\"sBao5ddBeMSzp/j4Xx/uxdQUp+HMDtiJr6ULy2aJhC8=\"}",
+                "L": "2026-12-GATE07-V12",
+                "M": "12月七星山主東峰縱走（Gate7正式驗收場）",
+                "N": "2026-12-28 07:30",
+                "O": "捷運劍潭站 1 號出口（合成驗收集合點）",
+                "P": "Gate 7 正式合併版本 @12 端對端驗收合成測試場次（零真實個資）",
+                "Q": "2.0",
+                "R": "500.0",
+                "S": "1100.0",
+                "T": "測試銀行(000) 合成驗收帳號 000-111-222333（切勿真實匯款）",
+                "U": "Open",
+                "V": "APPROVED v11 @ 2026-12-08T13:57:45.797Z [in_sha=nq/628Qx9ocNQx+ZVe1J+j3fZkji6zoYKF04LrYtDn8=]"
+              }
+            }
+          ],
+          "Members": [
+            {
+              "row": 1,
+              "cells": {
+                "A": "configured_member_id",
+                "B": "configured_name",
+                "C": "configured_phone",
+                "D": "configured_national_id",
+                "E": "configured_birthday",
+                "F": "configured_emergency_contact",
+                "G": "configured_bind_code",
+                "H": "member_action",
+                "I": "effective_member_snapshot_json",
+                "J": "effective_member_id",
+                "K": "effective_name",
+                "L": "effective_phone",
+                "M": "effective_national_id",
+                "N": "effective_birthday",
+                "O": "effective_emergency_contact",
+                "P": "effective_bind_code",
+                "Q": "line_sub",
+                "R": "bound_at",
+                "S": "bind_sig",
+                "T": "cmd_epoch",
+                "U": "member_audit_result"
+              }
+            },
+            {
+              "row": 2,
+              "cells": {
+                "A": "M001",
+                "B": "林志豪",
+                "C": "0900123456",
+                "D": "Z9000101",
+                "E": "1990-01-15",
+                "F": "林測試聯絡人 0900999101",
+                "I": "{\"member_id\":\"M001\",\"name\":\"林志豪\",\"phone\":\"0900123456\",\"national_id\":\"Z9000101\",\"birthday\":\"1990-01-15\",\"emergency_contact\":\"林測試聯絡人 0900999101\",\"snapshot_version\":1,\"updated_at\":\"2026-12-08T03:38:59.022Z\",\"sha256\":\"VSJpAbzNBmzGw+r22w02R9EsBinGVfHojd288Hr55yw=\"}",
+                "J": "M001",
+                "K": "林志豪",
+                "L": "0900123456",
+                "M": "Z9000101",
+                "N": "1990-01-15",
+                "O": "林測試聯絡人 0900999101",
+                "T": "4.0",
+                "U": "UNBOUND_LOCKED @ 2026-12-08T14:08:08.824Z [in_sha=0eacpI74rIKfOEmYAvHcIHsp8HAeZW4Im0BmYxWQv8k=]: 已解除綁定（待配發新碼）"
+              }
+            },
+            {
+              "row": 3,
+              "cells": {
+                "A": "M002",
+                "B": "陳缺證",
+                "C": "0900654321",
+                "E": "1991-06-20",
+                "F": "陳測試聯絡人 0900999202",
+                "I": "{\"member_id\":\"M002\",\"name\":\"陳缺證\",\"phone\":\"0900654321\",\"national_id\":\"\",\"birthday\":\"1991-06-20\",\"emergency_contact\":\"陳測試聯絡人 0900999202\",\"snapshot_version\":1,\"updated_at\":\"2026-12-08T03:39:00.454Z\",\"sha256\":\"pD2Vy7nYb+zkXk6rezxn/TUAPVP2Q8EI61cwuhczFNc=\"}",
+                "J": "M002",
+                "K": "陳缺證",
+                "L": "0900654321",
+                "N": "1991-06-20",
+                "O": "陳測試聯絡人 0900999202",
+                "Q": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "R": "2026-12-08T14:09:34.188Z",
+                "S": "<REDACTED_HMAC_SIG:base64_len=44>",
+                "T": "2.0",
+                "U": "APPROVED v1 @ 2026-12-08T14:10:25.015Z [in_sha=XEurvZAI6xu86pBkHM5V1KTF/i7Ji3f5BsKHGjC6zh8=]"
+              }
+            }
+          ],
+          "Notifications": [
+            {
+              "row": 1,
+              "cells": {
+                "A": "log_at",
+                "B": "activity_id",
+                "C": "seq_no",
+                "D": "cmd_epoch",
+                "E": "notify_retry_key",
+                "F": "result_type",
+                "G": "http_status",
+                "H": "detail_message"
+              }
+            },
+            {
+              "row": 2,
+              "cells": {
+                "A": "2026-12-08T04:17:03.706Z",
+                "B": "2026-12-TEST-YMS",
+                "C": "1.0",
+                "D": "1.0",
+                "E": "d591508f-1570-4e56-b72f-d0fca1b5c72b",
+                "F": "SUCCESS",
+                "G": "200",
+                "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+              }
+            },
+            {
+              "row": 3,
+              "cells": {
+                "A": "2026-12-08T05:28:21.785Z",
+                "B": "2026-12-TEST-YMS",
+                "C": "3.0",
+                "D": "1.0",
+                "E": "626a159d-ccae-490c-b03e-d2693c1264ef",
+                "F": "FAILED",
+                "G": "400",
+                "H": "LINE rejected pre-delivery (HTTP 400, JSON error body discarded)"
+              }
+            },
+            {
+              "row": 4,
+              "cells": {
+                "A": "2026-12-08T07:53:23.068Z",
+                "B": "2026-12-TEST-YMS",
+                "C": "5.0",
+                "D": "3.0",
+                "E": "528c10be-d94e-406e-9dfb-8c713d157709",
+                "F": "SUCCESS",
+                "G": "200",
+                "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+              }
+            },
+            {
+              "row": 5,
+              "cells": {
+                "A": "2026-12-08T10:54:46.164Z",
+                "B": "2026-12-GATE07-V12",
+                "C": "1.0",
+                "D": "1.0",
+                "E": "ca270f8c-12d9-414b-9bbb-e8b50ae5f12d",
+                "F": "SUCCESS",
+                "G": "200",
+                "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+              }
+            },
+            {
+              "row": 6,
+              "cells": {
+                "A": "2026-12-08T11:19:12.105Z",
+                "B": "2026-12-GATE07-V12",
+                "C": "5.0",
+                "D": "3.0",
+                "E": "f1648baa-9ddf-48fd-9d48-e6cf55b82b61",
+                "F": "FAILED",
+                "G": "401",
+                "H": "LINE rejected pre-delivery (HTTP 401, JSON error body discarded)"
+              }
+            },
+            {
+              "row": 7,
+              "cells": {
+                "A": "2026-12-08T11:21:36.276Z",
+                "B": "2026-12-GATE07-V12",
+                "C": "5.0",
+                "D": "4.0",
+                "E": "15b1cabc-70c7-4643-a86c-16a53d7058f3",
+                "F": "SUCCESS",
+                "G": "200",
+                "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+              }
+            },
+            {
+              "row": 8,
+              "cells": {
+                "A": "2026-12-08T14:01:08.959Z",
+                "B": "2026-12-GATE07-V12",
+                "C": "6.0",
+                "D": "2.0",
+                "E": "10bdd825-e79f-4d3e-a00e-f8a712b27c9d",
+                "F": "SUCCESS",
+                "G": "200",
+                "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+              }
+            }
+          ],
+          "Registrations": [
+            {
+              "row": 1,
+              "cells": {
+                "A": "activity_id",
+                "B": "seq_no",
+                "C": "created_at",
+                "D": "line_sub",
+                "E": "role",
+                "F": "amount",
+                "G": "meal",
+                "H": "name",
+                "I": "phone",
+                "J": "national_id",
+                "K": "birthday",
+                "L": "emergency_contact",
+                "M": "last5",
+                "N": "last5_reported_at",
+                "O": "admin_action",
+                "P": "pay_status",
+                "Q": "notify_state",
+                "R": "notify_retry_key",
+                "S": "notified_at",
+                "T": "cmd_epoch",
+                "U": "admin_action_result"
+              }
+            },
+            {
+              "row": 2,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "1.0",
+                "C": "2026-12-08T04:15:15.201Z",
+                "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "E": "會員",
+                "F": "500.0",
+                "G": "葷",
+                "H": "林志豪",
+                "I": "0900123456",
+                "J": "Z9000101",
+                "K": "1990-01-15",
+                "L": "林測試聯絡人 0900999101",
+                "M": "01234",
+                "N": "2026-12-08T04:15:47.518Z",
+                "P": "取消",
+                "Q": "SENT",
+                "R": "d591508f-1570-4e56-b72f-d0fca1b5c72b",
+                "S": "2026-12-08T04:17:03.472Z",
+                "T": "4.0",
+                "U": "略過：此紀錄已處於取消終態"
+              }
+            },
+            {
+              "row": 3,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "2.0",
+                "C": "2026-12-08T04:55:01.000Z",
+                "D": "U00000000000000000000000000000002",
+                "E": "會員",
+                "F": "500.0",
+                "G": "葷",
+                "H": "陳",
+                "I": "0900111222",
+                "J": "Z9000202",
+                "K": "1991-02-02",
+                "L": "陳合成聯絡人 0900888222",
+                "P": "取消",
+                "Q": "EMPTY",
+                "T": "1.0",
+                "U": "核准：已標記為取消終態（釋出名額／順位）"
+              }
+            },
+            {
+              "row": 4,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "3.0",
+                "C": "2026-12-08T04:55:02.000Z",
+                "D": "U00000000000000000000000000000003",
+                "E": "非會員",
+                "F": "1100.0",
+                "G": "素",
+                "H": "王美",
+                "I": "0900222333",
+                "J": "Z9000303",
+                "K": "1992-03-03",
+                "L": "王合成聯絡人 0900888333",
+                "M": "09876",
+                "N": "2026-12-08T04:55:10.000Z",
+                "P": "取消",
+                "Q": "FAILED_RETRYABLE",
+                "R": "626a159d-ccae-490c-b03e-d2693c1264ef",
+                "T": "4.0",
+                "U": "拒絕：已取消紀錄為終態不得原列恢復或發送通知，請重新報名"
+              }
+            },
+            {
+              "row": 5,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "4.0",
+                "C": "2026-12-08T04:55:03.000Z",
+                "D": "U00000000000000000000000000000004",
+                "E": "非會員",
+                "F": "1100.0",
+                "G": "素",
+                "H": "歐陽修明",
+                "I": "0900333444",
+                "J": "Z9000404",
+                "K": "1993-04-04",
+                "L": "歐陽合成聯絡人 0900888444",
+                "P": "未繳",
+                "Q": "EMPTY",
+                "T": "2.0",
+                "U": "核准：已依候補第 1 順位遞補為正取（未繳）"
+              }
+            },
+            {
+              "row": 6,
+              "cells": {
+                "A": "2026-12-TEST-YMS",
+                "B": "5.0",
+                "C": "2026-12-08T05:18:16.493Z",
+                "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "E": "會員",
+                "F": "500.0",
+                "G": "葷",
+                "H": "林志豪",
+                "I": "0900123456",
+                "J": "Z9000101",
+                "K": "1990-01-15",
+                "L": "林測試聯絡人 0900999101",
+                "M": "00508",
+                "N": "2026-12-08T05:36:24.475Z",
+                "P": "已繳",
+                "Q": "SENT",
+                "R": "528c10be-d94e-406e-9dfb-8c713d157709",
+                "S": "2026-12-08T07:53:22.879Z",
+                "T": "3.0",
+                "U": "核准：已確認收款已繳並完成收款通知推播（HTTP 200）"
+              }
+            },
+            {
+              "row": 7,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "1.0",
+                "C": "2026-12-08T10:50:06.609Z",
+                "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "E": "會員",
+                "F": "500.0",
+                "G": "葷",
+                "H": "林志豪",
+                "I": "0900123456",
+                "J": "Z9000101",
+                "K": "1990-01-15",
+                "L": "林測試聯絡人 0900999101",
+                "M": "00508",
+                "N": "2026-12-08T10:50:42.284Z",
+                "P": "取消",
+                "Q": "SENT",
+                "R": "ca270f8c-12d9-414b-9bbb-e8b50ae5f12d",
+                "S": "2026-12-08T10:54:45.977Z",
+                "T": "3.0",
+                "U": "拒絕：已取消紀錄為終態不得原列恢復或發送通知，請重新報名"
+              }
+            },
+            {
+              "row": 8,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "2.0",
+                "C": "2026-12-08T11:02:01.000Z",
+                "D": "U00000000000000000000000000000002",
+                "E": "會員",
+                "F": "500.0",
+                "G": "葷",
+                "H": "陳",
+                "I": "0900111222",
+                "J": "Z9000202",
+                "K": "1991-02-02",
+                "L": "陳合成聯絡人 0900888222",
+                "P": "取消",
+                "Q": "EMPTY",
+                "T": "1.0",
+                "U": "核准：已標記為取消終態（釋出名額／順位）"
+              }
+            },
+            {
+              "row": 9,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "3.0",
+                "C": "2026-12-08T11:02:02.000Z",
+                "D": "U00000000000000000000000000000003",
+                "E": "非會員",
+                "F": "1100.0",
+                "G": "素",
+                "H": "王美",
+                "I": "0900222333",
+                "J": "Z9000303",
+                "K": "1992-03-03",
+                "L": "王合成聯絡人 0900888333",
+                "M": "09876",
+                "N": "2026-12-08T11:02:10.000Z",
+                "P": "對帳中",
+                "Q": "EMPTY",
+                "T": "0.0"
+              }
+            },
+            {
+              "row": 10,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "4.0",
+                "C": "2026-12-08T11:02:03.000Z",
+                "D": "U00000000000000000000000000000004",
+                "E": "非會員",
+                "F": "1100.0",
+                "G": "素",
+                "H": "歐陽修明",
+                "I": "0900333444",
+                "J": "Z9000404",
+                "K": "1993-04-04",
+                "L": "歐陽合成聯絡人 0900888444",
+                "P": "取消",
+                "Q": "EMPTY",
+                "T": "2.0",
+                "U": "核准：已標記為取消終態（釋出名額／順位）"
+              }
+            },
+            {
+              "row": 11,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "5.0",
+                "C": "2026-12-08T11:10:24.644Z",
+                "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "E": "會員",
+                "F": "500.0",
+                "G": "素",
+                "H": "林志豪",
+                "I": "0900123456",
+                "J": "Z9000101",
+                "K": "1990-01-15",
+                "L": "林測試聯絡人 0900999101",
+                "P": "取消",
+                "Q": "SENT",
+                "R": "15b1cabc-70c7-4643-a86c-16a53d7058f3",
+                "S": "2026-12-08T11:21:36.154Z",
+                "T": "6.0",
+                "U": "核准：已標記為取消終態（釋出名額／順位）"
+              }
+            },
+            {
+              "row": 12,
+              "cells": {
+                "A": "2026-12-GATE07-V12",
+                "B": "6.0",
+                "C": "2026-12-08T13:56:22.306Z",
+                "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                "E": "會員",
+                "F": "500.0",
+                "G": "素",
+                "H": "林志豪",
+                "I": "0900123456",
+                "J": "Z9000101",
+                "K": "1990-01-15",
+                "L": "林測試聯絡人 0900999101",
+                "P": "取消",
+                "Q": "SENT",
+                "R": "10bdd825-e79f-4d3e-a00e-f8a712b27c9d",
+                "S": "2026-12-08T14:01:08.827Z",
+                "T": "3.0",
+                "U": "核准：已標記為取消終態（釋出名額／順位）"
+              }
+            }
+          ]
+        }
+      },
+      "ac07b1_concurrent_double_trigger_proof": {
+        "target_row": "Registrations Row 13 (activity_id=2026-12-GATE07-V12, seq_no=7, initial pay_status=未繳, initial notify_state=EMPTY)",
+        "concurrent_executions_screenshot": "docs/evidence/14-ac07b1-concurrent-double-trigger-executions.png",
+        "execution_1_installable_onedit": "上端 · onSpreadsheetEditInstalled · 觸發 · 2026年12月8日 晚上10:14:36 · 7.266 秒 · 已完成",
+        "execution_2_concurrent_manual_invocation_496ms_later": "上端 · onSpreadsheetEditInstalled · 編輯器 · 2026年12月8日 晚上10:14:36 · 5.208 秒 · 已完成",
+        "outbound_push_calls_for_seq7": 1,
+        "notifications_rows_for_seq7": [
+          {
+            "row": 9,
+            "cells": {
+              "A": "2026-12-08T14:14:41.270Z",
+              "B": "2026-12-GATE07-V12",
+              "C": "7.0",
+              "D": "1.0",
+              "E": "fb3c8bde-077f-416d-ac16-0bea46f7c521",
+              "F": "SUCCESS",
+              "G": "200",
+              "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+            }
+          }
+        ],
+        "after_double_trigger_sheet_snapshot": {
+          "captured_at_utc": "2026-12-08T14:16:32.835Z",
+          "label": "final_after_ac07b1_double_trigger",
+          "canonical_4tabs_sha256": "1bbd4aebd4405fe40baf012de94aeaf6241a2ecc154a89f8d1b5099a99c9dc40",
+          "tabs": {
+            "Activities": [
+              {
+                "row": 1,
+                "cells": {
+                  "A": "configured_activity_id",
+                  "B": "configured_title",
+                  "C": "configured_datetime",
+                  "D": "configured_location",
+                  "E": "configured_description",
+                  "F": "configured_max_people",
+                  "G": "configured_member_price",
+                  "H": "configured_guest_price",
+                  "I": "configured_bank_info",
+                  "J": "configured_status",
+                  "K": "effective_snapshot_json",
+                  "L": "effective_activity_id",
+                  "M": "effective_title",
+                  "N": "effective_datetime",
+                  "O": "effective_location",
+                  "P": "effective_description",
+                  "Q": "effective_max_people",
+                  "R": "effective_member_price",
+                  "S": "effective_guest_price",
+                  "T": "effective_bank_info",
+                  "U": "effective_status",
+                  "V": "config_audit_result"
+                }
+              },
+              {
+                "row": 2,
+                "cells": {
+                  "A": "2026-12-TEST-YMS",
+                  "B": "12月大屯主峰連走（隔離合成測試場）",
+                  "C": "2026-12-27 07:30",
+                  "D": "捷運劍潭站 1 號出口（合成測試集合點）",
+                  "E": "合成測試活動：請攜帶雨具、頭燈與飲水（本場次僅供隔離測試，不含真實個資）",
+                  "F": "4.0",
+                  "G": "500.0",
+                  "H": "1100.0",
+                  "I": "測試銀行(000) 合成測試帳號 000-000-000000（切勿真實匯款）",
+                  "J": "Closed",
+                  "K": "{\"activity_id\":\"2026-12-TEST-YMS\",\"title\":\"12月大屯主峰連走（隔離合成測試場）\",\"datetime\":\"2026-12-27 07:30\",\"location\":\"捷運劍潭站 1 號出口（合成測試集合點）\",\"description\":\"合成測試活動：請攜帶雨具、頭燈與飲水（本場次僅供隔離測試，不含真實個資）\",\"effective_max_people\":4,\"member_price\":500,\"guest_price\":1100,\"bank_info\":\"測試銀行(000) 合成測試帳號 000-000-000000（切勿真實匯款）\",\"status\":\"Closed\",\"snapshot_version\":8,\"updated_at\":\"2026-12-08T10:24:47.717Z\",\"sha256\":\"dqiInYtXiWoLvTjHc26tyClyrwC2yulKN8BBB3AlUig=\"}",
+                  "L": "2026-12-TEST-YMS",
+                  "M": "12月大屯主峰連走（隔離合成測試場）",
+                  "N": "2026-12-27 07:30",
+                  "O": "捷運劍潭站 1 號出口（合成測試集合點）",
+                  "P": "合成測試活動：請攜帶雨具、頭燈與飲水（本場次僅供隔離測試，不含真實個資）",
+                  "Q": "4.0",
+                  "R": "500.0",
+                  "S": "1100.0",
+                  "T": "測試銀行(000) 合成測試帳號 000-000-000000（切勿真實匯款）",
+                  "U": "Closed",
+                  "V": "APPROVED v8 @ 2026-12-08T10:24:47.717Z [in_sha=WCzUw/EOCSeWJAAJXsCdYpRgBELIFHfukGRD9+31/vY=]"
+                }
+              },
+              {
+                "row": 3,
+                "cells": {
+                  "A": "2026-12-GATE07-V12",
+                  "B": "12月七星山主東峰縱走（Gate7正式驗收場）",
+                  "C": "2026-12-28 07:30",
+                  "D": "捷運劍潭站 1 號出口（合成驗收集合點）",
+                  "E": "Gate 7 正式合併版本 @12 端對端驗收合成測試場次（零真實個資）",
+                  "F": "2.0",
+                  "G": "500.0",
+                  "H": "1100.0",
+                  "I": "測試銀行(000) 合成驗收帳號 000-111-222333（切勿真實匯款）",
+                  "J": "Open",
+                  "K": "{\"activity_id\":\"2026-12-GATE07-V12\",\"title\":\"12月七星山主東峰縱走（Gate7正式驗收場）\",\"datetime\":\"2026-12-28 07:30\",\"location\":\"捷運劍潭站 1 號出口（合成驗收集合點）\",\"description\":\"Gate 7 正式合併版本 @12 端對端驗收合成測試場次（零真實個資）\",\"effective_max_people\":2,\"member_price\":500,\"guest_price\":1100,\"bank_info\":\"測試銀行(000) 合成驗收帳號 000-111-222333（切勿真實匯款）\",\"status\":\"Open\",\"snapshot_version\":13,\"updated_at\":\"2026-12-08T14:13:47.472Z\",\"sha256\":\"qfTP+AClZXRUvqgdfc81IKSnD93BWJyVCf36CskzHeQ=\"}",
+                  "L": "2026-12-GATE07-V12",
+                  "M": "12月七星山主東峰縱走（Gate7正式驗收場）",
+                  "N": "2026-12-28 07:30",
+                  "O": "捷運劍潭站 1 號出口（合成驗收集合點）",
+                  "P": "Gate 7 正式合併版本 @12 端對端驗收合成測試場次（零真實個資）",
+                  "Q": "2.0",
+                  "R": "500.0",
+                  "S": "1100.0",
+                  "T": "測試銀行(000) 合成驗收帳號 000-111-222333（切勿真實匯款）",
+                  "U": "Open",
+                  "V": "APPROVED v13 @ 2026-12-08T14:13:47.472Z [in_sha=nq/628Qx9ocNQx+ZVe1J+j3fZkji6zoYKF04LrYtDn8=]"
+                }
+              }
+            ],
+            "Members": [
+              {
+                "row": 1,
+                "cells": {
+                  "A": "configured_member_id",
+                  "B": "configured_name",
+                  "C": "configured_phone",
+                  "D": "configured_national_id",
+                  "E": "configured_birthday",
+                  "F": "configured_emergency_contact",
+                  "G": "configured_bind_code",
+                  "H": "member_action",
+                  "I": "effective_member_snapshot_json",
+                  "J": "effective_member_id",
+                  "K": "effective_name",
+                  "L": "effective_phone",
+                  "M": "effective_national_id",
+                  "N": "effective_birthday",
+                  "O": "effective_emergency_contact",
+                  "P": "effective_bind_code",
+                  "Q": "line_sub",
+                  "R": "bound_at",
+                  "S": "bind_sig",
+                  "T": "cmd_epoch",
+                  "U": "member_audit_result"
+                }
+              },
+              {
+                "row": 2,
+                "cells": {
+                  "A": "M001",
+                  "B": "林志豪",
+                  "C": "0900123456",
+                  "D": "Z9000101",
+                  "E": "1990-01-15",
+                  "F": "林測試聯絡人 0900999101",
+                  "I": "{\"member_id\":\"M001\",\"name\":\"林志豪\",\"phone\":\"0900123456\",\"national_id\":\"Z9000101\",\"birthday\":\"1990-01-15\",\"emergency_contact\":\"林測試聯絡人 0900999101\",\"snapshot_version\":1,\"updated_at\":\"2026-12-08T03:38:59.022Z\",\"sha256\":\"VSJpAbzNBmzGw+r22w02R9EsBinGVfHojd288Hr55yw=\"}",
+                  "J": "M001",
+                  "K": "林志豪",
+                  "L": "0900123456",
+                  "M": "Z9000101",
+                  "N": "1990-01-15",
+                  "O": "林測試聯絡人 0900999101",
+                  "Q": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                  "R": "2026-12-08T14:13:09.158Z",
+                  "S": "<REDACTED_HMAC_SIG:base64_len=44>",
+                  "T": "4.0",
+                  "U": "APPROVED v1 @ 2026-12-08T14:13:48.448Z [in_sha=0eacpI74rIKfOEmYAvHcIHsp8HAeZW4Im0BmYxWQv8k=]"
+                }
+              },
+              {
+                "row": 3,
+                "cells": {
+                  "A": "M002",
+                  "B": "陳缺證",
+                  "C": "0900654321",
+                  "E": "Gate 7 正式合併版本 @12 端對端驗收合成測試場次（零真實個資・階段4）",
+                  "F": "陳測試聯絡人 0900999202",
+                  "I": "{\"member_id\":\"M002\",\"name\":\"陳缺證\",\"phone\":\"0900654321\",\"national_id\":\"\",\"birthday\":\"1991-06-20\",\"emergency_contact\":\"陳測試聯絡人 0900999202\",\"snapshot_version\":1,\"updated_at\":\"2026-12-08T03:39:00.454Z\",\"sha256\":\"pD2Vy7nYb+zkXk6rezxn/TUAPVP2Q8EI61cwuhczFNc=\"}",
+                  "J": "M002",
+                  "K": "陳缺證",
+                  "L": "0900654321",
+                  "N": "1991-06-20",
+                  "O": "陳測試聯絡人 0900999202",
+                  "T": "3.0",
+                  "U": "REJECTED @ 2026-12-08T14:12:00.515Z [in_sha=q4iBIe0ECpmixvgyguEM7xaXYZ56yDgUWIafdcJyGeM=]: configured_birthday 非合法曆法日期 YYYY-MM-DD"
+                }
+              }
+            ],
+            "Notifications": [
+              {
+                "row": 1,
+                "cells": {
+                  "A": "log_at",
+                  "B": "activity_id",
+                  "C": "seq_no",
+                  "D": "cmd_epoch",
+                  "E": "notify_retry_key",
+                  "F": "result_type",
+                  "G": "http_status",
+                  "H": "detail_message"
+                }
+              },
+              {
+                "row": 2,
+                "cells": {
+                  "A": "2026-12-08T04:17:03.706Z",
+                  "B": "2026-12-TEST-YMS",
+                  "C": "1.0",
+                  "D": "1.0",
+                  "E": "d591508f-1570-4e56-b72f-d0fca1b5c72b",
+                  "F": "SUCCESS",
+                  "G": "200",
+                  "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+                }
+              },
+              {
+                "row": 3,
+                "cells": {
+                  "A": "2026-12-08T05:28:21.785Z",
+                  "B": "2026-12-TEST-YMS",
+                  "C": "3.0",
+                  "D": "1.0",
+                  "E": "626a159d-ccae-490c-b03e-d2693c1264ef",
+                  "F": "FAILED",
+                  "G": "400",
+                  "H": "LINE rejected pre-delivery (HTTP 400, JSON error body discarded)"
+                }
+              },
+              {
+                "row": 4,
+                "cells": {
+                  "A": "2026-12-08T07:53:23.068Z",
+                  "B": "2026-12-TEST-YMS",
+                  "C": "5.0",
+                  "D": "3.0",
+                  "E": "528c10be-d94e-406e-9dfb-8c713d157709",
+                  "F": "SUCCESS",
+                  "G": "200",
+                  "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+                }
+              },
+              {
+                "row": 5,
+                "cells": {
+                  "A": "2026-12-08T10:54:46.164Z",
+                  "B": "2026-12-GATE07-V12",
+                  "C": "1.0",
+                  "D": "1.0",
+                  "E": "ca270f8c-12d9-414b-9bbb-e8b50ae5f12d",
+                  "F": "SUCCESS",
+                  "G": "200",
+                  "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+                }
+              },
+              {
+                "row": 6,
+                "cells": {
+                  "A": "2026-12-08T11:19:12.105Z",
+                  "B": "2026-12-GATE07-V12",
+                  "C": "5.0",
+                  "D": "3.0",
+                  "E": "f1648baa-9ddf-48fd-9d48-e6cf55b82b61",
+                  "F": "FAILED",
+                  "G": "401",
+                  "H": "LINE rejected pre-delivery (HTTP 401, JSON error body discarded)"
+                }
+              },
+              {
+                "row": 7,
+                "cells": {
+                  "A": "2026-12-08T11:21:36.276Z",
+                  "B": "2026-12-GATE07-V12",
+                  "C": "5.0",
+                  "D": "4.0",
+                  "E": "15b1cabc-70c7-4643-a86c-16a53d7058f3",
+                  "F": "SUCCESS",
+                  "G": "200",
+                  "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+                }
+              },
+              {
+                "row": 8,
+                "cells": {
+                  "A": "2026-12-08T14:01:08.959Z",
+                  "B": "2026-12-GATE07-V12",
+                  "C": "6.0",
+                  "D": "2.0",
+                  "E": "10bdd825-e79f-4d3e-a00e-f8a712b27c9d",
+                  "F": "SUCCESS",
+                  "G": "200",
+                  "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+                }
+              },
+              {
+                "row": 9,
+                "cells": {
+                  "A": "2026-12-08T14:14:41.270Z",
+                  "B": "2026-12-GATE07-V12",
+                  "C": "7.0",
+                  "D": "1.0",
+                  "E": "fb3c8bde-077f-416d-ac16-0bea46f7c521",
+                  "F": "SUCCESS",
+                  "G": "200",
+                  "H": "LINE push accepted (HTTP 200, valid JSON ack)"
+                }
+              }
+            ],
+            "Registrations": [
+              {
+                "row": 1,
+                "cells": {
+                  "A": "activity_id",
+                  "B": "seq_no",
+                  "C": "created_at",
+                  "D": "line_sub",
+                  "E": "role",
+                  "F": "amount",
+                  "G": "meal",
+                  "H": "name",
+                  "I": "phone",
+                  "J": "national_id",
+                  "K": "birthday",
+                  "L": "emergency_contact",
+                  "M": "last5",
+                  "N": "last5_reported_at",
+                  "O": "admin_action",
+                  "P": "pay_status",
+                  "Q": "notify_state",
+                  "R": "notify_retry_key",
+                  "S": "notified_at",
+                  "T": "cmd_epoch",
+                  "U": "admin_action_result"
+                }
+              },
+              {
+                "row": 2,
+                "cells": {
+                  "A": "2026-12-TEST-YMS",
+                  "B": "1.0",
+                  "C": "2026-12-08T04:15:15.201Z",
+                  "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                  "E": "會員",
+                  "F": "500.0",
+                  "G": "葷",
+                  "H": "林志豪",
+                  "I": "0900123456",
+                  "J": "Z9000101",
+                  "K": "1990-01-15",
+                  "L": "林測試聯絡人 0900999101",
+                  "M": "01234",
+                  "N": "2026-12-08T04:15:47.518Z",
+                  "P": "取消",
+                  "Q": "SENT",
+                  "R": "d591508f-1570-4e56-b72f-d0fca1b5c72b",
+                  "S": "2026-12-08T04:17:03.472Z",
+                  "T": "4.0",
+                  "U": "略過：此紀錄已處於取消終態"
+                }
+              },
+              {
+                "row": 3,
+                "cells": {
+                  "A": "2026-12-TEST-YMS",
+                  "B": "2.0",
+                  "C": "2026-12-08T04:55:01.000Z",
+                  "D": "U00000000000000000000000000000002",
+                  "E": "會員",
+                  "F": "500.0",
+                  "G": "葷",
+                  "H": "陳",
+                  "I": "0900111222",
+                  "J": "Z9000202",
+                  "K": "1991-02-02",
+                  "L": "陳合成聯絡人 0900888222",
+                  "P": "取消",
+                  "Q": "EMPTY",
+                  "T": "1.0",
+                  "U": "核准：已標記為取消終態（釋出名額／順位）"
+                }
+              },
+              {
+                "row": 4,
+                "cells": {
+                  "A": "2026-12-TEST-YMS",
+                  "B": "3.0",
+                  "C": "2026-12-08T04:55:02.000Z",
+                  "D": "U00000000000000000000000000000003",
+                  "E": "非會員",
+                  "F": "1100.0",
+                  "G": "素",
+                  "H": "王美",
+                  "I": "0900222333",
+                  "J": "Z9000303",
+                  "K": "1992-03-03",
+                  "L": "王合成聯絡人 0900888333",
+                  "M": "09876",
+                  "N": "2026-12-08T04:55:10.000Z",
+                  "P": "取消",
+                  "Q": "FAILED_RETRYABLE",
+                  "R": "626a159d-ccae-490c-b03e-d2693c1264ef",
+                  "T": "4.0",
+                  "U": "拒絕：已取消紀錄為終態不得原列恢復或發送通知，請重新報名"
+                }
+              },
+              {
+                "row": 5,
+                "cells": {
+                  "A": "2026-12-TEST-YMS",
+                  "B": "4.0",
+                  "C": "2026-12-08T04:55:03.000Z",
+                  "D": "U00000000000000000000000000000004",
+                  "E": "非會員",
+                  "F": "1100.0",
+                  "G": "素",
+                  "H": "歐陽修明",
+                  "I": "0900333444",
+                  "J": "Z9000404",
+                  "K": "1993-04-04",
+                  "L": "歐陽合成聯絡人 0900888444",
+                  "P": "未繳",
+                  "Q": "EMPTY",
+                  "T": "2.0",
+                  "U": "核准：已依候補第 1 順位遞補為正取（未繳）"
+                }
+              },
+              {
+                "row": 6,
+                "cells": {
+                  "A": "2026-12-TEST-YMS",
+                  "B": "5.0",
+                  "C": "2026-12-08T05:18:16.493Z",
+                  "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                  "E": "會員",
+                  "F": "500.0",
+                  "G": "葷",
+                  "H": "林志豪",
+                  "I": "0900123456",
+                  "J": "Z9000101",
+                  "K": "1990-01-15",
+                  "L": "林測試聯絡人 0900999101",
+                  "M": "00508",
+                  "N": "2026-12-08T05:36:24.475Z",
+                  "P": "已繳",
+                  "Q": "SENT",
+                  "R": "528c10be-d94e-406e-9dfb-8c713d157709",
+                  "S": "2026-12-08T07:53:22.879Z",
+                  "T": "3.0",
+                  "U": "核准：已確認收款已繳並完成收款通知推播（HTTP 200）"
+                }
+              },
+              {
+                "row": 7,
+                "cells": {
+                  "A": "2026-12-GATE07-V12",
+                  "B": "1.0",
+                  "C": "2026-12-08T10:50:06.609Z",
+                  "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                  "E": "會員",
+                  "F": "500.0",
+                  "G": "葷",
+                  "H": "林志豪",
+                  "I": "0900123456",
+                  "J": "Z9000101",
+                  "K": "1990-01-15",
+                  "L": "林測試聯絡人 0900999101",
+                  "M": "00508",
+                  "N": "2026-12-08T10:50:42.284Z",
+                  "P": "取消",
+                  "Q": "SENT",
+                  "R": "ca270f8c-12d9-414b-9bbb-e8b50ae5f12d",
+                  "S": "2026-12-08T10:54:45.977Z",
+                  "T": "3.0",
+                  "U": "拒絕：已取消紀錄為終態不得原列恢復或發送通知，請重新報名"
+                }
+              },
+              {
+                "row": 8,
+                "cells": {
+                  "A": "2026-12-GATE07-V12",
+                  "B": "2.0",
+                  "C": "2026-12-08T11:02:01.000Z",
+                  "D": "U00000000000000000000000000000002",
+                  "E": "會員",
+                  "F": "500.0",
+                  "G": "葷",
+                  "H": "陳",
+                  "I": "0900111222",
+                  "J": "Z9000202",
+                  "K": "1991-02-02",
+                  "L": "陳合成聯絡人 0900888222",
+                  "P": "取消",
+                  "Q": "EMPTY",
+                  "T": "1.0",
+                  "U": "核准：已標記為取消終態（釋出名額／順位）"
+                }
+              },
+              {
+                "row": 9,
+                "cells": {
+                  "A": "2026-12-GATE07-V12",
+                  "B": "3.0",
+                  "C": "2026-12-08T11:02:02.000Z",
+                  "D": "U00000000000000000000000000000003",
+                  "E": "非會員",
+                  "F": "1100.0",
+                  "G": "素",
+                  "H": "王美",
+                  "I": "0900222333",
+                  "J": "Z9000303",
+                  "K": "1992-03-03",
+                  "L": "王合成聯絡人 0900888333",
+                  "M": "09876",
+                  "N": "2026-12-08T11:02:10.000Z",
+                  "P": "對帳中",
+                  "Q": "EMPTY",
+                  "T": "0.0"
+                }
+              },
+              {
+                "row": 10,
+                "cells": {
+                  "A": "2026-12-GATE07-V12",
+                  "B": "4.0",
+                  "C": "2026-12-08T11:02:03.000Z",
+                  "D": "U00000000000000000000000000000004",
+                  "E": "非會員",
+                  "F": "1100.0",
+                  "G": "素",
+                  "H": "歐陽修明",
+                  "I": "0900333444",
+                  "J": "Z9000404",
+                  "K": "1993-04-04",
+                  "L": "歐陽合成聯絡人 0900888444",
+                  "P": "取消",
+                  "Q": "EMPTY",
+                  "T": "2.0",
+                  "U": "核准：已標記為取消終態（釋出名額／順位）"
+                }
+              },
+              {
+                "row": 11,
+                "cells": {
+                  "A": "2026-12-GATE07-V12",
+                  "B": "5.0",
+                  "C": "2026-12-08T11:10:24.644Z",
+                  "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                  "E": "會員",
+                  "F": "500.0",
+                  "G": "素",
+                  "H": "林志豪",
+                  "I": "0900123456",
+                  "J": "Z9000101",
+                  "K": "1990-01-15",
+                  "L": "林測試聯絡人 0900999101",
+                  "P": "取消",
+                  "Q": "SENT",
+                  "R": "15b1cabc-70c7-4643-a86c-16a53d7058f3",
+                  "S": "2026-12-08T11:21:36.154Z",
+                  "T": "6.0",
+                  "U": "核准：已標記為取消終態（釋出名額／順位）"
+                }
+              },
+              {
+                "row": 12,
+                "cells": {
+                  "A": "2026-12-GATE07-V12",
+                  "B": "6.0",
+                  "C": "2026-12-08T13:56:22.306Z",
+                  "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                  "E": "會員",
+                  "F": "500.0",
+                  "G": "素",
+                  "H": "林志豪",
+                  "I": "0900123456",
+                  "J": "Z9000101",
+                  "K": "1990-01-15",
+                  "L": "林測試聯絡人 0900999101",
+                  "P": "取消",
+                  "Q": "SENT",
+                  "R": "10bdd825-e79f-4d3e-a00e-f8a712b27c9d",
+                  "S": "2026-12-08T14:01:08.827Z",
+                  "T": "3.0",
+                  "U": "核准：已標記為取消終態（釋出名額／順位）"
+                }
+              },
+              {
+                "row": 13,
+                "cells": {
+                  "A": "2026-12-GATE07-V12",
+                  "B": "7.0",
+                  "C": "2026-12-08T14:13:21.158Z",
+                  "D": "<REDACTED_CALLER_A_LINE_SUB:format_ok=true:len=33>",
+                  "E": "會員",
+                  "F": "500.0",
+                  "G": "素",
+                  "H": "林志豪",
+                  "I": "0900123456",
+                  "J": "Z9000101",
+                  "K": "1990-01-15",
+                  "L": "林測試聯絡人 0900999101",
+                  "P": "已繳",
+                  "Q": "SENT",
+                  "R": "fb3c8bde-077f-416d-ac16-0bea46f7c521",
+                  "S": "2026-12-08T14:14:41.126Z",
+                  "T": "1.0",
+                  "U": "核准：已確認收款已繳並完成收款通知推播（HTTP 200）"
+                }
+              }
+            ]
+          }
+        }
+      },
       "final_live_public_query": {
         "status": "success",
         "backend_version": "gas-008654ea5c70-v12",
@@ -4320,20 +6838,20 @@
             "pay_status": "對帳中"
           },
           {
-            "seq_no": 5,
+            "seq_no": 7,
             "masked_name": "林Ｏ豪",
             "role": "會員",
             "meal": "素",
             "pay_status": "已繳"
           }
         ]
-      },
-      "mobile_line_v12_screenshot": "docs/evidence/08-mobile-line-liff-v12-inapp-view.jpg"
+      }
     }
   },
-  "pm_governance_disclosure_on_single_line_account_and_fault_injection": {
-    "pm_ruling_reference": "AGENTS.md §1.3 (confirmed by PM during Gate 6/7 verification)",
-    "single_line_account_scope": "PM physically operates 1 personal LINE account and 2 Google accounts (owner t***eh@gmail.com + test officer t***01@gmail.com). Live cloud concurrency was verified with a 3x simultaneous POST register write burst from that real LINE OIDC session (serialized by live LockService to 1 未繳 + 2 DUPLICATE_REGISTRATION, 0 duplicate rows), while 3-distinct-LINE-account last-slot race (AC-03d: 1 未繳 + 2 候補) and mid-execution power-loss / external 5xx fault injection (AC-02e, AC-07b(2)) were verified by deterministic automated tests against the byte-identical gas/Code.gs SHA256 008654ea5c708ba4d52528064c76ee55dac8a9de7b57f3e5152905ff191baded (npm test 10/10 pass)."
+  "pm_authoritative_ruling_alignment_g07_003_g07_005": {
+    "origin_main_commit_sha": "b40e6ef7c3e5db89d6b073e4ab43f52d66231b96",
+    "spec_reference": "origin/main:docs/01-requirements.md §四 (signed & committed directly to main by PM TaylorShiehUSI per AGENTS.md §1.3)",
+    "summary": "Per origin/main:docs/01-requirements.md §四: (1) Multi-account concurrency & cross-account checks (AC-03d, AC-02b(4), AC-02d account switch, AC-05b(5)) are verified via PM single real LINE account live cloud LockService concurrency (B15a/b/c 3x concurrent register -> 1 未繳 + 2 DUPLICATE_REGISTRATION) + byte-identical Code.gs (SHA256 008654ea5c70...) 3-distinct-sub contract tests (npm test 10/10 pass); (2) AC-07c(2) explicit HTTP 4xx pre-delivery failure -> same-row retry SENT is verified live on @12 Row 11 (seq_no=5) via real LINE API HTTP 401 -> FAILED_RETRYABLE -> 重試收款通知 -> HTTP 200 SENT; (3) AC-02e & AC-07b(2) mid-write / 5xx fault injections are verified via byte-identical Code.gs contract fault-injection suites, while ALL single-account cloud states (AC-03a Closed & M002 incomplete profile, AC-05b all 12/12 cases, AC-06b Closed writes, and AC-07b(1) same-row concurrent double-trigger single push) are 100% backed by live @12 cloud evidence in Phase 1–6."
   },
   "evidence_files_manifest": {
     "docs/evidence/01-public-browser-masked-roster.png": {
@@ -4387,6 +6905,10 @@
     "docs/evidence/13-officer-hard-protected-p6-blocked.png": {
       "bytes": 342836,
       "sha256": "fa4f27a0cc440b922be8a8f62423577cb5ead373dd26291308a2b8648866efb8"
+    },
+    "docs/evidence/14-ac07b1-concurrent-double-trigger-executions.png": {
+      "bytes": 100293,
+      "sha256": "8a026992d5c4c3dd27166624a48c2c39e34db522187b7d4a7948b524a306b27d"
     },
     "docs/evidence/v12-live-patrol-trace.json": {
       "bytes": 18984,
