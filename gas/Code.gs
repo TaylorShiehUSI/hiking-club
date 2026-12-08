@@ -3353,49 +3353,75 @@ function createHikingClubApp(customEnv) {
   function enforceOwnerOnlyHardProtectionsOrThrow(spreadsheetId, ownerEmail) {
     var lowerOwner = String(ownerEmail || "").toLowerCase();
     var sa = getSpreadsheetApp();
-    if (!sa || typeof sa.openById !== "function") {
-      throw new AppError("STORAGE_OR_INTERNAL_ERROR", "SpreadsheetApp 服務不可用，無法鎖定硬保護範圍。");
+    if (
+      !sa ||
+      typeof sa.openById !== "function" ||
+      !sa.ProtectionType ||
+      !sa.ProtectionType.RANGE ||
+      !sa.ProtectionType.SHEET
+    ) {
+      throw new AppError("STORAGE_OR_INTERNAL_ERROR", "SpreadsheetApp 原生 Protection 服務不可用，中止硬保護鎖定。");
     }
     var ssObj = sa.openById(spreadsheetId);
-    if (ssObj && typeof ssObj.getProtections === "function" && sa.ProtectionType) {
-      var pTypes = [sa.ProtectionType.RANGE, sa.ProtectionType.SHEET];
-      for (var pt = 0; pt < pTypes.length; pt++) {
-        if (!pTypes[pt]) continue;
-        var prots = ssObj.getProtections(pTypes[pt]) || [];
-        for (var pi = 0; pi < prots.length; pi++) {
-          var p = prots[pi];
-          var desc = typeof p.getDescription === "function" ? p.getDescription() : "";
-          if (typeof desc !== "string" || desc.indexOf(HIKING_CLUB_CONSTANTS.PROT_PREFIX) !== 0) {
-            continue;
-          }
-          if (typeof p.setWarningOnly === "function") {
-            p.setWarningOnly(false);
-          }
-          if (typeof p.addEditor === "function" && lowerOwner.indexOf("@") !== -1) {
-            p.addEditor(ownerEmail);
-          }
-          if (typeof p.getEditors === "function" && typeof p.removeEditors === "function") {
-            var curEds = p.getEditors() || [];
-            if (curEds.length > 0) {
-              // Official GAS Protection pattern: removing all editors keeps only the file owner irrevocably
-              // and flips Google Sheets internal ACL to "Only owner", blocking future shared editors as well.
-              p.removeEditors(curEds);
-            }
-          }
-          if (typeof p.canDomainEdit === "function" && p.canDomainEdit() && typeof p.setDomainEdit === "function") {
-            p.setDomainEdit(false);
-          }
-          if (typeof p.getEditors === "function") {
-            var afterEds = p.getEditors() || [];
-            for (var ae = 0; ae < afterEds.length; ae++) {
-              var aEm = typeof afterEds[ae].getEmail === "function" ? afterEds[ae].getEmail() : String(afterEds[ae] || "");
-              if (aEm && aEm.toLowerCase() !== lowerOwner) {
-                throw new AppError("STORAGE_OR_INTERNAL_ERROR", "硬保護範圍仍殘留非擁有者編輯權限，中止作業。");
-              }
-            }
+    if (!ssObj || typeof ssObj.getProtections !== "function") {
+      throw new AppError("STORAGE_OR_INTERNAL_ERROR", "SpreadsheetApp.openById 未提供 getProtections，中止硬保護鎖定。");
+    }
+    var pTypes = [sa.ProtectionType.RANGE, sa.ProtectionType.SHEET];
+    var nativeLockedCount = 0;
+    for (var pt = 0; pt < pTypes.length; pt++) {
+      var prots = ssObj.getProtections(pTypes[pt]);
+      if (!Array.isArray(prots)) {
+        throw new AppError("STORAGE_OR_INTERNAL_ERROR", "getProtections 回傳格式異常，中止硬保護鎖定。");
+      }
+      for (var pi = 0; pi < prots.length; pi++) {
+        var p = prots[pi];
+        var desc = (p && typeof p.getDescription === "function") ? p.getDescription() : null;
+        if (typeof desc !== "string" || desc.indexOf(HIKING_CLUB_CONSTANTS.PROT_PREFIX) !== 0) {
+          continue;
+        }
+        if (
+          typeof p.setWarningOnly !== "function" ||
+          typeof p.addEditor !== "function" ||
+          typeof p.getEditors !== "function" ||
+          typeof p.removeEditors !== "function" ||
+          typeof p.canDomainEdit !== "function" ||
+          typeof p.setDomainEdit !== "function"
+        ) {
+          throw new AppError("STORAGE_OR_INTERNAL_ERROR", "原生 Protection 物件缺少必要權限鎖定方法，中止作業。");
+        }
+        p.setWarningOnly(false);
+        if (lowerOwner.indexOf("@") === -1) {
+          throw new AppError("STORAGE_OR_INTERNAL_ERROR", "無法識別有效擁有者信箱以鎖定硬保護範圍。");
+        }
+        p.addEditor(ownerEmail);
+        var curEds = p.getEditors();
+        if (!Array.isArray(curEds)) {
+          throw new AppError("STORAGE_OR_INTERNAL_ERROR", "Protection.getEditors 回傳格式異常，中止作業。");
+        }
+        // Always invoke removeEditors per official GAS Protection docs so Google Sheets flips internal ACL
+        // to "Only owner", blocking both existing and future shared editors.
+        p.removeEditors(curEds);
+        if (p.canDomainEdit()) {
+          p.setDomainEdit(false);
+        }
+        if (p.canDomainEdit()) {
+          throw new AppError("STORAGE_OR_INTERNAL_ERROR", "無法關閉網域層級編輯權限（canDomainEdit），中止作業。");
+        }
+        var afterEds = p.getEditors();
+        if (!Array.isArray(afterEds)) {
+          throw new AppError("STORAGE_OR_INTERNAL_ERROR", "後置 Protection.getEditors 回傳異常，中止作業。");
+        }
+        for (var ae = 0; ae < afterEds.length; ae++) {
+          var aEm = typeof afterEds[ae].getEmail === "function" ? afterEds[ae].getEmail() : String(afterEds[ae] || "");
+          if (!aEm || aEm.toLowerCase() !== lowerOwner) {
+            throw new AppError("STORAGE_OR_INTERNAL_ERROR", "硬保護範圍仍殘留非擁有者編輯權限，中止作業。");
           }
         }
+        nativeLockedCount++;
       }
+    }
+    if (nativeLockedCount < 8) {
+      throw new AppError("STORAGE_OR_INTERNAL_ERROR", "原生 Protection 鎖定數量不足 8 組，中止硬保護鎖定。");
     }
 
     var metaCheck = getSpreadsheetMeta(spreadsheetId);

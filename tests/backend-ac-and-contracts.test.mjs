@@ -118,6 +118,50 @@ test("GAS-10, AC-06a & G05-002/006: Sheet initialization, hard protections, trig
   };
   assert.throws(() => hFailProt.app.onSpreadsheetEditInstalled({}), /硬保護範圍/);
 
+  // G06-007 Fault-Injection Proofs: even when Sheets API editors.users only contains ownerEmail,
+  // missing native Protection service, missing removeEditors method, or <8 native rules MUST abort!
+  const hNoGetProt = createGasTestHarness();
+  hNoGetProt.app.configureScriptProperties({
+    SPREADSHEET_ID: hNoGetProt.spreadsheetId,
+    LINE_LOGIN_CHANNEL_ID: hNoGetProt.channelId,
+    LINE_MESSAGING_CHANNEL_ACCESS_TOKEN: hNoGetProt.accessToken,
+    BIND_HMAC_SECRET: hNoGetProt.hmacSecret,
+    APP_BUILD_VERSION: hNoGetProt.buildVersion
+  });
+  hNoGetProt.env.SpreadsheetApp.openById = (id) => ({ getId: () => id }); // missing getProtections
+  assert.throws(() => hNoGetProt.app.initializeSpreadsheetAndTriggers(), /getProtections/);
+
+  const hNoRemoveMethod = createGasTestHarness();
+  hNoRemoveMethod.configureDefaultSystem();
+  const origOpen = hNoRemoveMethod.env.SpreadsheetApp.openById;
+  hNoRemoveMethod.env.SpreadsheetApp.openById = (id) => {
+    const ss = origOpen(id);
+    return {
+      getId: () => id,
+      getProtections: (t) =>
+        ss.getProtections(t).map((p) => ({
+          getDescription: p.getDescription,
+          setWarningOnly: p.setWarningOnly,
+          addEditor: p.addEditor,
+          getEditors: p.getEditors
+          // removeEditors intentionally omitted while Sheets API editors.users is clean!
+        }))
+    };
+  };
+  assert.throws(() => hNoRemoveMethod.app.onCompensationTick(), /缺少必要權限鎖定方法/);
+
+  const hFewerThan8 = createGasTestHarness();
+  hFewerThan8.configureDefaultSystem();
+  const origOpen8 = hFewerThan8.env.SpreadsheetApp.openById;
+  hFewerThan8.env.SpreadsheetApp.openById = (id) => {
+    const ss = origOpen8(id);
+    return {
+      getId: () => id,
+      getProtections: (t) => (t === "SHEET" ? [] : ss.getProtections(t)) // drops Notifications SHEET protection -> 7 < 8
+    };
+  };
+  assert.throws(() => hFewerThan8.app.onCompensationTick(), /不足 8 組/);
+
   // GET ?mode=health success contract (G05-002)
   const healthOk = h.callGet({ mode: ["health"] });
   assert.equal(healthOk.status, "success");
