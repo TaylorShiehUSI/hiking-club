@@ -1,0 +1,9 @@
+node_modules/
+.vercel/
+.clasp.json
+.clasprc.json
+.env
+.env.*
+*.log
+coverage/
+tmp/

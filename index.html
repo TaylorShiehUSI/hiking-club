@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>登山社活動報名與匯款對帳系統</title>
+  <link rel="stylesheet" href="./assets/styles.css" />
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js" crossorigin="anonymous"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <span class="club-badge">HIKING CLUB · LINE LIFF</span>
+      <h1 class="app-title">登山社當期活動報名與對帳</h1>
+      <p class="app-subtitle">即時名額統計 · 社員資格綁定 · 匯款末五碼回報</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="global-feedback" class="alert hidden" role="alert" aria-live="polite"></div>
+
+    <!-- FE-01 & FE-04: 身分狀態與登入區塊 -->
+    <section class="card" aria-labelledby="heading-auth">
+      <div class="card-header">
+        <h2 id="heading-auth" class="card-title">LINE 身分與社員資格</h2>
+        <button id="btn-refresh" type="button" class="btn btn-outline">重新整理狀態</button>
+      </div>
+
+      <div id="auth-logged-out-box">
+        <p id="auth-prompt-text" class="field-hint"></p>
+        <button id="btn-login" type="button" class="btn btn-primary">使用 LINE 登入／重新驗證</button>
+      </div>
+
+      <div id="auth-logged-in-box" class="hidden">
+        <div class="info-grid">
+          <div class="info-row">
+            <span class="info-label">目前識別身分</span>
+            <span id="me-role-badge" class="info-value">—</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">本人遮罩姓名／當期適用報名費用</span>
+            <span class="info-value"><span id="me-masked-name">—</span> · <span id="me-applicable-price">—</span></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FE-03: 當期活動 10 項生效配置與 4 項即時統計 -->
+    <section class="card" aria-labelledby="heading-activity">
+      <div class="card-header">
+        <h2 id="heading-activity" class="card-title">當期活動資訊與名額統計</h2>
+        <span id="activity-status-pill" class="status-pill status-neutral">載入中</span>
+      </div>
+
+      <div id="activity-empty-box" class="alert alert-warning hidden">
+        目前尚無開放或可檢視之活動場次，請靜候社團幹部公告（已領取綁定碼之社員仍可於下方先完成首次綁定）。
+      </div>
+
+      <div id="activity-detail-box" class="hidden">
+        <div id="activity-closed-banner" class="alert alert-error hidden">
+          本場活動已截止報名（Closed），目前僅供唯讀檢視活動資訊與報名名冊，停止受理線上新報名與匯款末五碼回報。
+        </div>
+
+        <div class="stats-grid" aria-label="即時名額與餐飲統計">
+          <div class="stat-box">
+            <div class="stat-label">有效正取／名額上限</div>
+            <div id="stat-confirmed" class="stat-num">0 / 0</div>
+          </div>
+          <div class="stat-box waitlist">
+            <div class="stat-label">目前候補人數</div>
+            <div id="stat-waitlist" class="stat-num">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">正取葷食人數</div>
+            <div id="stat-meat" class="stat-num">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">正取素食人數</div>
+            <div id="stat-veg" class="stat-num">0</div>
+          </div>
+        </div>
+
+        <div class="info-grid">
+          <div class="info-row">
+            <span class="info-label">活動名稱（活動代碼／狀態）</span>
+            <span class="info-value"><span id="act-title">—</span>（<span id="act-id">—</span> · <span id="act-status">—</span>）</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">活動日期與集合時間</span>
+            <span id="act-datetime" class="info-value">—</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">集合地點</span>
+            <span id="act-location" class="info-value">—</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">正取名額上限 · 社員費用／非會員費用</span>
+            <span class="info-value">正取上限 <span id="act-max-people">—</span> · 社員 <span id="act-member-price">—</span> ／ 非會員 <span id="act-guest-price">—</span></span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">匯款銀行帳號資訊</span>
+            <span id="act-bank-info" class="info-value">—</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">路線與行前注意事項說明</span>
+            <span id="act-description" class="info-value">—</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FE-04: 社員首次／重設後綁定表單（僅已登入且未綁定者顯示） -->
+    <section id="card-bind-member" class="card hidden" aria-labelledby="heading-bind">
+      <div class="card-header">
+        <h2 id="heading-bind" class="card-title">社員資格首次綁定</h2>
+      </div>
+      <p class="field-hint">
+        若您為本社社員並已向幹部領取一次性私密綁定碼，請先完成綁定以適用會員報名價並免重填投保資料（非會員親友參加請直接略過此區於下方填表報名）。
+      </p>
+      <form id="form-bind-member" class="form-stack" autocomplete="off" novalidate>
+        <div class="field">
+          <label for="bind-name">社員真實姓名</label>
+          <input id="bind-name" type="text" maxlength="100" placeholder="請輸入名冊登記之真實全名" required />
+        </div>
+        <div class="field">
+          <label for="bind-phone">聯絡手機號碼（保留前導 0）</label>
+          <input id="bind-phone" type="tel" inputmode="tel" maxlength="20" placeholder="例如 0912345678 或 0912-345-678" required />
+        </div>
+        <div class="field">
+          <label for="bind-code">一次性私密綁定碼（至少 6 碼英數）</label>
+          <input id="bind-code" type="text" maxlength="64" autocomplete="off" placeholder="請輸入幹部配發之私密綁定碼" required />
+        </div>
+        <button id="btn-submit-bind" type="submit" class="btn btn-primary">驗證並綁定社員資格</button>
+      </form>
+    </section>
+
+    <!-- FE-04 & FE-05: 本人當期報名摘要與前導零匯款末五碼回報（零自助取消按鈕 OUT-03） -->
+    <section id="card-my-registration" class="card hidden" aria-labelledby="heading-my-reg">
+      <div class="card-header">
+        <h2 id="heading-my-reg" class="card-title">我的當期報名與匯款對帳</h2>
+      </div>
+      <div class="info-grid">
+        <div class="info-row">
+          <span class="info-label">報名序號 · 報名身分 · 餐飲</span>
+          <span class="info-value"><span id="my-reg-seq">—</span> · <span id="my-reg-role">—</span> · <span id="my-reg-meal">—</span></span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">應繳金額 · 對帳狀態 · 已回報匯款末五碼</span>
+          <span class="info-value"><span id="my-reg-amount">—</span> · 狀態：<span id="my-reg-status">—</span> · 末五碼：<span id="my-reg-last5">—</span></span>
+        </div>
+      </div>
+
+      <p id="last5-locked-hint" class="field-hint hidden"></p>
+
+      <form id="form-last5" class="form-stack hidden" autocomplete="off" novalidate style="margin-top: 14px;">
+        <div class="field">
+          <label for="input-last5">回報／更正本人匯款帳號末五碼（5 碼純數字，完整保留前導 0）</label>
+          <input
+            id="input-last5"
+            type="text"
+            inputmode="numeric"
+            pattern="[0-9]{5}"
+            maxlength="5"
+            autocomplete="off"
+            placeholder="例如 01234 或 00508"
+            required
+          />
+          <span class="field-hint">送出後狀態將轉為「對帳中」，待財務幹部核帳完成後將透過 LINE 官方帳號發送收款確認通知。</span>
+        </div>
+        <button id="btn-submit-last5" type="submit" class="btn btn-primary">送出匯款末五碼</button>
+      </form>
+
+      <p class="field-hint" style="margin-top: 12px;">
+        如需取消報名，請直接聯繫社團總幹事／財務幹部由後台名冊標記取消並依序通知候補遞補（本系統不提供線上自助取消）。
+      </p>
+    </section>
+
+    <!-- FE-05: 線上單筆本人報名表單 -->
+    <section id="card-register" class="card hidden" aria-labelledby="heading-register">
+      <div class="card-header">
+        <h2 id="heading-register" class="card-title">線上報名當期活動</h2>
+      </div>
+
+      <p id="register-closed-hint" class="alert alert-error hidden">本場活動已截止報名（Closed）。</p>
+      <p id="register-login-hint" class="alert alert-warning hidden">請先於上方點擊「使用 LINE 登入」後即可填表送出報名。</p>
+      <p id="register-already-hint" class="field-hint hidden">您已完成本場活動報名（請於上方「我的當期報名與匯款對帳」查看狀態或回報末五碼）。</p>
+
+      <form id="form-register" class="form-stack hidden" autocomplete="off" novalidate>
+        <p id="member-pii-notice" class="alert alert-success hidden">
+          您為已綁定社員：系統將於伺服器端自動帶入社團私密名冊之投保資料，無須於網頁重複輸入個資。
+        </p>
+
+        <div class="field">
+          <label for="reg-meal">餐飲需求（必填）</label>
+          <select id="reg-meal" required>
+            <option value="葷">葷</option>
+            <option value="素">素</option>
+          </select>
+        </div>
+
+        <div id="guest-pii-fields" class="form-stack">
+          <div class="field">
+            <label for="reg-name">參加者真實全名（旅平險投保必填，公開名冊將自動遮罩去識別化）</label>
+            <input id="reg-name" type="text" maxlength="100" placeholder="例如 王美" />
+          </div>
+          <div class="field">
+            <label for="reg-phone">聯絡手機號碼（台灣行動電話 10 碼，保留前導 0）</label>
+            <input id="reg-phone" type="tel" inputmode="tel" maxlength="20" placeholder="例如 0922111222" />
+          </div>
+          <div class="field">
+            <label for="reg-national-id">身分證／護照證件字號（僅供旅平險投保，API 永不公開回傳）</label>
+            <input id="reg-national-id" type="text" maxlength="20" placeholder="例如 A223456789" />
+          </div>
+          <div class="field">
+            <label for="reg-birthday">出生年月日（西元 YYYY-MM-DD）</label>
+            <input id="reg-birthday" type="text" maxlength="10" placeholder="例如 1992-05-10" />
+          </div>
+          <div class="field">
+            <label for="reg-emergency">緊急聯絡人姓名與電話</label>
+            <input id="reg-emergency" type="text" maxlength="200" placeholder="例如 王父 0911000111" />
+          </div>
+        </div>
+
+        <button id="btn-submit-register" type="submit" class="btn btn-primary">送出本人活動報名</button>
+      </form>
+    </section>
+
+    <!-- FE-03: 公開去識別化報名名冊（嚴格固定 5 欄） -->
+    <section class="card" aria-labelledby="heading-roster">
+      <div class="card-header">
+        <h2 id="heading-roster" class="card-title">公開報名與候補名冊（去識別化遮罩）</h2>
+      </div>
+      <div class="table-wrap">
+        <table aria-label="公開遮罩報名名冊">
+          <thead>
+            <tr>
+              <th scope="col">序號</th>
+              <th scope="col">遮罩姓名</th>
+              <th scope="col">身分</th>
+              <th scope="col">餐飲</th>
+              <th scope="col">繳費／候補狀態</th>
+            </tr>
+          </thead>
+          <tbody id="participants-tbody">
+            <tr>
+              <td colspan="5">載入中…</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="footer-meta">
+      <div>環境模式：<span id="meta-env-mode">—</span> · 前端版本：<span id="meta-frontend-sha">—</span> · 後端版本：<span id="meta-backend-ver">—</span></div>
+    </footer>
+  </main>
+
+  <script src="./assets/config.js"></script>
+  <script src="./assets/app.js"></script>
+</body>
+</html>
