@@ -1,0 +1,12 @@
+{
+  "name": "hiking-club-liff-gas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "登山社活動網頁與 LINE 報名對帳系統（Gate 6 實作與契約／故障注入測試套件）",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
