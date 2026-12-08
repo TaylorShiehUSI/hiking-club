@@ -1,7 +1,7 @@
 # 登山社活動網頁與 LINE 報名對帳系統（Hiking Club）
 
-> **目前專案狀態：Gate 2（領域名詞、角色、狀態機與允許轉移審查中）**
-> 本儲存庫採用 **Antigravity（執行開發）× Codex CLI（獨立唯讀審查）× PM（PR 簽核合併）** 之 Stage-Gate 關卡制推進。Gate 0 與 Gate 1 已合併；**Gate 2 審查中，Gate 3 至 Gate 7 目前均為「待實作／未驗收」狀態**，尚未建立或部署正式生產環境。
+> **目前專案狀態：Gate 3（最小可行架構與本版範圍審查中）**
+> 本儲存庫採用 **Antigravity（執行開發）× Codex CLI（獨立唯讀審查）× PM（PR 簽核合併）** 之 Stage-Gate 關卡制推進。Gate 0、Gate 1 與 Gate 2 已合併；**Gate 3 審查中，Gate 4 至 Gate 7 目前均為「待實作／未驗收」狀態**，尚未建立或部署正式生產環境。
 
 ---
 
@@ -11,8 +11,8 @@
 | :--- | :--- | :---: | :--- |
 | **Gate 0** | `AGENTS.md`、`scripts/review-gate.ps1`、裁決 JSON Schema、演練紀錄 | ✅ 已合併 | PR #1 已合併入 `main`（`6c0efbb`） |
 | **Gate 1** | `docs/01-requirements.md`（需求、範圍與可查驗完成條件） | ✅ 已合併 | PR #2、PR #3 已合併入 `main`（`a3d9e6a`） |
-| **Gate 2** | `docs/02-definitions.md`（名詞、角色、狀態與允許轉移） | 🔄 審查中 | 定義領域名詞、角色權限、狀態機與合法／非法轉移 |
-| **Gate 3** | `docs/03-architecture.md`（最小架構與本版範圍） | ⏳ 待實作 | 須待 Gate 2 合併至 `main` 後啟動 |
+| **Gate 2** | `docs/02-definitions.md`（名詞、角色、狀態與允許轉移） | ✅ 已合併 | PR #4 已合併入 `main`（`db0ff3e`） |
+| **Gate 3** | `docs/03-architecture.md`（最小架構與本版範圍） | 🔄 審查中 | 定案四元件最小架構、信任邊界與排除 LINE Webhook |
 | **Gate 4** | `docs/04-modules.md`（前端、GAS 與試算表各分頁職責） | ⏳ 待實作 | 須待 Gate 3 合併至 `main` 後啟動 |
 | **Gate 5** | `docs/05-interfaces.md`（試算表欄位型別、API 合約與錯誤行為） | ⏳ 待實作 | 須待 Gate 4 合併至 `main` 後啟動 |
 | **Gate 6** | 依合併規格實作前端、LIFF、GAS 與隔離私密測試試算表 | ⏳ 待實作 | Gate 1–5 期間嚴禁提前實作或部署 |
