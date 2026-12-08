@@ -64,6 +64,60 @@ test("GAS-10, AC-06a & G05-002/006: Sheet initialization, hard protections, trig
   assert.throws(() => h.officerEditCell("Registrations", 2, 13, "99999"), /PERMISSION_DENIED/); // Col M last5
   assert.throws(() => h.officerEditCell("Notifications", 2, 1, "hack"), /PERMISSION_DENIED/); // Whole-sheet protected
 
+  // Gate 7 Defect Fix Regression: Newly shared spreadsheet editor added AFTER initializeSpreadsheetAndTriggers()
+  // must STILL be blocked by owner-only hard protections, while remaining allowed on command/config columns!
+  const lateOfficer = "late-officer@club.test";
+  h.shareSpreadsheetWithNewEditor(lateOfficer);
+  assert.throws(() => h.officerEditCell("Registrations", 6, 16, "fefefe", lateOfficer), /PERMISSION_DENIED/);
+  assert.throws(() => h.officerEditCell("Activities", 2, 17, 99, lateOfficer), /PERMISSION_DENIED/);
+  assert.throws(() => h.officerEditCell("Members", 2, 17, "U_LATE", lateOfficer), /PERMISSION_DENIED/);
+  assert.doesNotThrow(() => h.officerEditCell("Registrations", 6, 15, "", lateOfficer)); // Col O admin_action allowed
+
+  // Self-heal check: even if a foreign email were injected into protectedRange.editors.users, trigger patrol strips it
+  h.spreadsheet.sheets[2].protectedRanges[0].editors.users.push(lateOfficer);
+  h.app.onSpreadsheetEditInstalled({});
+  assert.throws(() => h.officerEditCell("Registrations", 1, 1, "hack", lateOfficer), /PERMISSION_DENIED/);
+
+  // Fail-Closed enum check: if owner ever corrupted pay_status to "fefefe", public_query must fail closed (STORAGE_OR_INTERNAL_ERROR)
+  seedStandardOpenActivity(h);
+  const tokOwnerCheck = "tok_enum_guard";
+  h.issueSyntheticIdToken(tokOwnerCheck, "U00000000000000000000000000000099");
+  const gReg = h.callPost({
+    action: "register",
+    id_token: tokOwnerCheck,
+    meal: "葷",
+    name: "張測試",
+    phone: "0900111222",
+    national_id: "Z9000909",
+    birthday: "1995-05-05",
+    emergency_contact: "張聯絡 0900111333"
+  });
+  assert.equal(gReg.status, "success");
+  h.officerEditCell("Registrations", 2, 16, "fefefe", h.ownerEmail);
+  const corruptedRes = h.callPost({ action: "public_query" });
+  assert.equal(corruptedRes.status, "error");
+  assert.equal(corruptedRes.error.code, "STORAGE_OR_INTERNAL_ERROR");
+  h.officerEditCell("Registrations", 2, 16, "取消", h.ownerEmail);
+
+  // Fail-Closed check: if SpreadsheetApp.Protection.removeEditors fails to strip foreign editors, GAS-10 must abort
+  const hFailProt = createGasTestHarness();
+  hFailProt.app.configureScriptProperties({
+    SPREADSHEET_ID: hFailProt.spreadsheetId,
+    LINE_LOGIN_CHANNEL_ID: hFailProt.channelId,
+    LINE_MESSAGING_CHANNEL_ACCESS_TOKEN: hFailProt.accessToken,
+    BIND_HMAC_SECRET: hFailProt.hmacSecret,
+    APP_BUILD_VERSION: hFailProt.buildVersion
+  });
+  hFailProt.configureDefaultSystem();
+  hFailProt.spreadsheet.sheets[0].protectedRanges[0].editors.users.push("unremovable@club.test");
+  hFailProt.hooks.failRemoveProtectionEditors = true;
+  const origBatch = hFailProt.env.Sheets.Spreadsheets.batchUpdate;
+  hFailProt.env.Sheets.Spreadsheets.batchUpdate = (res, id) => {
+    const filtered = (res.requests || []).filter((r) => !r.updateProtectedRange);
+    return origBatch({ requests: filtered }, id);
+  };
+  assert.throws(() => hFailProt.app.onSpreadsheetEditInstalled({}), /硬保護範圍/);
+
   // GET ?mode=health success contract (G05-002)
   const healthOk = h.callGet({ mode: ["health"] });
   assert.equal(healthOk.status, "success");

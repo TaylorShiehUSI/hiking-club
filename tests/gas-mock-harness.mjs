@@ -286,7 +286,64 @@ export function createGasTestHarness(options = {}) {
       }
     },
     SpreadsheetApp: {
-      openById: (id) => ({ getId: () => id })
+      ProtectionType: { RANGE: "RANGE", SHEET: "SHEET" },
+      openById: (id) => {
+        if (id !== spreadsheet.spreadsheetId) throw new Error("Spreadsheet not found");
+        return {
+          getId: () => id,
+          getProtections: (pType) => {
+            const out = [];
+            for (const sh of spreadsheet.sheets) {
+              for (const pr of sh.protectedRanges) {
+                const rng = pr.range || {};
+                const isWholeSheet =
+                  rng.startRowIndex === undefined &&
+                  rng.endRowIndex === undefined &&
+                  rng.startColumnIndex === undefined &&
+                  rng.endColumnIndex === undefined;
+                if (pType === "SHEET" && !isWholeSheet) continue;
+                if (pType === "RANGE" && isWholeSheet) continue;
+                out.push({
+                  getDescription: () => pr.description || "",
+                  setWarningOnly: (flag) => {
+                    pr.warningOnly = Boolean(flag);
+                  },
+                  addEditor: (em) => {
+                    const email = typeof em === "string" ? em : (em && typeof em.getEmail === "function" ? em.getEmail() : "");
+                    if (!pr.editors) pr.editors = { users: [] };
+                    if (!Array.isArray(pr.editors.users)) pr.editors.users = [];
+                    if (email && !pr.editors.users.includes(email)) pr.editors.users.push(email);
+                  },
+                  getEditors: () => {
+                    const users = (pr.editors && Array.isArray(pr.editors.users)) ? pr.editors.users : [];
+                    return users.map((u) => ({ getEmail: () => u }));
+                  },
+                  removeEditors: (arr) => {
+                    if (hooks.failRemoveProtectionEditors) return;
+                    const toStrip = new Set(
+                      (arr || []).map((x) => (typeof x === "string" ? x : (x && typeof x.getEmail === "function" ? x.getEmail() : ""))).filter(Boolean)
+                    );
+                    const cur = (pr.editors && Array.isArray(pr.editors.users)) ? pr.editors.users : [];
+                    // Real Google Sheets behavior: owner is irrevocably kept, all others removed, and range flips to ownerOnlyLock=true
+                    pr.editors = {
+                      ...(pr.editors || {}),
+                      users: cur.filter((u) => u === ownerEmail || !toStrip.has(u))
+                    };
+                    if (!pr.editors.users.includes(ownerEmail)) pr.editors.users.push(ownerEmail);
+                    pr.ownerOnlyLocked = true;
+                  },
+                  canDomainEdit: () => Boolean(pr.editors && pr.editors.domainUsersCanEdit),
+                  setDomainEdit: (flag) => {
+                    if (!pr.editors) pr.editors = { users: [ownerEmail] };
+                    pr.editors.domainUsersCanEdit = Boolean(flag);
+                  }
+                });
+              }
+            }
+            return out;
+          }
+        };
+      }
     },
     ScriptApp: {
       getProjectTriggers: () => triggers.slice(),
@@ -466,9 +523,22 @@ export function createGasTestHarness(options = {}) {
               } else if (req.addProtectedRange) {
                 const prIn = deepClone(req.addProtectedRange.protectedRange);
                 prIn.protectedRangeId = nextProtectedRangeId++;
+                // Mirror real Google Sheets v4 quirk: addProtectedRange alone without SpreadsheetApp removeEditors
+                // leaves ownerOnlyLocked=false so later Drive collaborators inherit range access unless locked!
+                prIn.ownerOnlyLocked = false;
                 const sh = findSheetById(prIn.range.sheetId);
                 sh.protectedRanges.push(prIn);
                 replies.push({ addProtectedRange: { protectedRange: deepClone(prIn) } });
+              } else if (req.updateProtectedRange) {
+                const upd = req.updateProtectedRange.protectedRange;
+                for (const sh of spreadsheet.sheets) {
+                  const target = sh.protectedRanges.find((p) => p.protectedRangeId === upd.protectedRangeId);
+                  if (target) {
+                    if (upd.warningOnly !== undefined) target.warningOnly = Boolean(upd.warningOnly);
+                    if (upd.editors !== undefined) target.editors = deepClone(upd.editors);
+                  }
+                }
+                replies.push({});
               } else if (req.deleteProtectedRange) {
                 const idToDel = req.deleteProtectedRange.protectedRangeId;
                 for (const sh of spreadsheet.sheets) {
@@ -599,6 +669,22 @@ export function createGasTestHarness(options = {}) {
     return getCellObj(sh, row1Based - 1, col1Based - 1);
   }
 
+  function shareSpreadsheetWithNewEditor(newEditorEmail) {
+    // Mirrors real Google Sheets quirk caught in Gate 7: if a range was only created via addProtectedRange
+    // without SpreadsheetApp Protection.removeEditors() owner-only lock, Google Sheets leaks access to newly shared editors.
+    for (const sh of spreadsheet.sheets) {
+      for (const pr of sh.protectedRanges) {
+        if (!pr.ownerOnlyLocked) {
+          if (!pr.editors) pr.editors = { users: [ownerEmail] };
+          if (!Array.isArray(pr.editors.users)) pr.editors.users = [ownerEmail];
+          if (!pr.editors.users.includes(newEditorEmail)) {
+            pr.editors.users.push(newEditorEmail);
+          }
+        }
+      }
+    }
+  }
+
   return {
     gasModule,
     app,
@@ -620,6 +706,7 @@ export function createGasTestHarness(options = {}) {
     issueSyntheticIdToken,
     officerEditCell,
     officerSetRowObject,
+    shareSpreadsheetWithNewEditor,
     callPost,
     callGet,
     inspectRawCell,
