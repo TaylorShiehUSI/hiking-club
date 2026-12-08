@@ -40,10 +40,10 @@
 1. **問題根因**：當試算表於 `shared: false`（尚未加入任何協作者）狀態下單純以 Sheets API v4 `addProtectedRange` 建立保護範圍並傳入 `editors: { users: [ownerEmail] }` 時，Google 試算表內部將該範圍視為「允許全體檔案編輯者」，導致**事後**透過「共用」新加入的會務幹部編輯者（`writer`）自動繼承該保護範圍之編輯權。
 2. **雙層修復（`enforceOwnerOnlyHardProtectionsOrThrow` ＋ 觸發器巡檢自癒）**：
    - 於 `GAS-10` 初始化及每次觸發器巡檢（`runFullPatrolInsideLock` 偵測 `needsHardProtectionHeal` 或定時補償）時，同時透過 `SpreadsheetApp.openById` 原生 `Protection` API 對全部 8 組 `HIKING_CLUB_HARD_PROTECT:*`（`RANGE` 與 `SHEET`）執行官方 `addEditor(ownerEmail)` → `removeEditors(getEditors())` → `setDomainEdit(false)`（將內部 ACL 強制切換為「僅限擁有者本人」，阻擋既有與未來新增之所有協作者），並搭配 Sheets API v4 `updateProtectedRange`（`domainUsersCanEdit: false`）與 Fail-Closed 後置驗證（殘留任一非擁有者編輯權限即拋出 `STORAGE_OR_INTERNAL_ERROR`）。
-   - 同步於 `loadRegistrationsTable` 補強 `role`、`meal`、`pay_status`、`notify_state` 四項權威列舉白名單檢核：縱使擁有者本人誤改儲存格為非法字串（如 `"fefefe"`），API 亦立即 Fail-Closed 回傳 `STORAGE_OR_INTERNAL_ERROR`（已於雲端 `@9` 實測驗證），絕不外洩違反 JSON Schema 之非法列舉值。
-3. **雙重驗證通過**：
-   - 本機 `tests/gas-mock-harness.mjs` 與 `tests/backend-ac-and-contracts.test.mjs` 已模擬事後新增協作者之權限繼承行為與列舉損毀情境，`npm test` `10 / 10` 全數通過；
-   - 雲端部署 **`@9`（`gas-4d04f8591673-v9`）** 實測：以真實第 2 個 Gmail 編輯者（`role: "writer"`）重新整理試算表並雙擊 `Registrations!P6`（`pay_status`），Google 試算表立即彈出 **「發生問題：您嘗試編輯的儲存格或物件受到保護。如果您需要編輯，請與試算表擁有者聯絡，要求對方解除保護。」** 硬性阻擋視窗（見隨附外部證據 `officer-hard-protected-cell-blocked.png`）。
+   - 同步於 `loadRegistrationsTable` 補強 `role`、`meal`、`pay_status`、`notify_state` 四項權威列舉白名單檢核：縱使擁有者本人誤改儲存格為非法字串（如 `"fefefe"`），API 亦立即 Fail-Closed 回傳 `STORAGE_OR_INTERNAL_ERROR`（由本機 `tests/backend-ac-and-contracts.test.mjs` Suite 1 決定性故障注入測試驗證通過），絕不外洩違反 JSON Schema 之非法列舉值。
+3. **雙重驗證通過（回應 `G06-005`、`G06-006`）**：
+   - 本機 `tests/gas-mock-harness.mjs` 與 `tests/backend-ac-and-contracts.test.mjs` 已模擬事後新增協作者之權限繼承行為與擁有者誤寫非法列舉字串 `"fefefe"` 之 Fail-Closed 攔截情境，`npm test` `10 / 10` 全數通過；
+   - 雲端部署 **`@9`（`gas-4d04f8591673-v9`）** 同次實測相互綁定（`2026-12-08T07:28Z ～ 07:30Z`）：Google Drive API `files.get` 核實試算表 `1riwalb46RhtFiNJgTw5SZCLw9VxIhfd0xT2M2GVLuls` 當下維持受限私密（匿名 `/edit` 與 `/export?format=csv` 仍回傳 HTTP `401`）且明確包含擁有者（`role: "owner"`, ID `03093452460297464277`）與受邀測試會務幹部（`role: "writer"`, ID `12071303807910641806`）兩筆權限紀錄；以該受邀 `writer` 帳號開啟同一試算表 `Registrations` 分頁選取 **`P6`（`fx 對帳中`）** 嘗試編輯時，畫面即刻彈出硬保護阻擋視窗（見完整視窗脫敏截圖 `officer-hard-protected-cell-blocked.png`，同框完整呈現上方網址列 `1riwalb46RhtFiNJgTw5SZCLw9VxIhfd0xT2M2GVLuls`、試算表標題、左上儲存格座標 `P6`、下方 `Registrations` 與帶鎖頭 `🔒 Notifications` 分頁及阻擋對話框），且線上 `@9` `public_query` 讀回 `#5` 維持 `pay_status: "對帳中"` 零竄改。
 
 ---
 
