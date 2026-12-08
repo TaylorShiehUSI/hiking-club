@@ -64,7 +64,7 @@
 | 欄序 | 欄位名稱（Row 1 Header） | 寫入權限 | 試算表型別格式 | 驗證規則、字元界限與業務約束 |
 | :---: | :--- | :---: | :---: | :--- |
 | `A` | `configured_member_id` | 幹部唯寫（GAS 唯讀） | 純文字 `@` | `trim` 後非空、禁含 `:` 與控制字元、`1 <= UTF8_BYTES <= 32`；全表唯一，核准後不可改碼 |
-| `B` | `configured_name` | 幹部唯寫 | 純文字 `@` | `trim` 後非空，`1..100` 字元（社員真實姓名） |
+| `B` | `configured_name` | 幹部唯寫 | 純文字 `@` | `trim` 後非空且禁含控制字元（匹配 `^[^\u0000-\u001F]{1,100}$`，`1..100` 字元社員真實姓名） |
 | `C` | `configured_phone` | 幹部唯寫 | **純文字 `@`** | 經 `normalizePhone` 後嚴格符合 **`^09[0-9]{8}$`**（完整保留前導 `0`） |
 | `D` | `configured_national_id` | 幹部唯寫 | 純文字 `@` | 允許建檔／綁定時暫空 `""`（對應 `AC-03a(3)`）；非空時 `trim` 後符合 `^[A-Za-z0-9]{6,20}$`（社員報名時若為空則拒絕報名） |
 | `E` | `configured_birthday` | 幹部唯寫 | 純文字 `@` | 允許建檔／綁定時暫空 `""`；非空時經 `normalizeBirthday` 須為合法曆法日期 `YYYY-MM-DD`（社員報名時必填非空） |
@@ -102,7 +102,7 @@
 | `E` | `role` | **GAS 獨佔硬保護** | 純文字 `@` | 報名當下身分快照：`"會員"` 或 `"非會員"` |
 | `F` | `amount` | **GAS 獨佔硬保護** | 整數（`NUMBER` `"0"`） | 報名當下應繳標準金額快照（`0..9999999` 非負整數，後續調價或解綁不溯及改寫） |
 | `G` | `meal` | **GAS 獨佔硬保護** | 純文字 `@` | 餐飲選項：嚴格 `"葷"` 或 `"素"` |
-| `H` | `name` | **GAS 獨佔硬保護** | 純文字 `@` | 參加者真實全名快照（`1..100` 字元；對外僅經 `GAS-09` 遮罩輸出） |
+| `H` | `name` | **GAS 獨佔硬保護** | 純文字 `@` | 參加者真實全名快照（`^[^\u0000-\u001F]{1,100}$`；對外僅經 `GAS-09` 遮罩輸出） |
 | `I` | `phone` | **GAS 獨佔硬保護** | **純文字 `@`** | 參加者聯絡手機快照（`^09[0-9]{8}$`，純文字保留前導 `0`，API 永不輸出） |
 | `J` | `national_id` | **GAS 獨佔硬保護** | 純文字 `@` | 身分證／證件字號快照（`^[A-Za-z0-9]{6,20}$`，API 永不輸出） |
 | `K` | `birthday` | **GAS 獨佔硬保護** | 純文字 `@` | 出生年月日快照（`YYYY-MM-DD`，API 永不輸出） |
@@ -112,7 +112,7 @@
 | `O` | `admin_action` | **幹部選取 × GAS `CMD-C1` CAS** | 純文字 `@`（非嚴格下拉 `strict: false`） | 合法指令列舉：`{"標記取消", "遞補正取", "確認收款已繳", "重試收款通知"}`（認領中為 `"⏳處理中#<claim_uuid>"`） |
 | `P` | `pay_status` | **GAS 獨佔硬保護** | 純文字 `@` | 系統權威報名／繳費狀態：`{"未繳", "對帳中", "已繳", "候補", "取消"}`（`取消` 為單向終態） |
 | `Q` | `notify_state` | **GAS 獨佔硬保護** | 純文字 `@` | 收款推播鎖定狀態：`{"EMPTY", "SENDING", "SENT", "FAILED_RETRYABLE", "UNKNOWN_LOCKED"}` |
-| `R` | `notify_retry_key` | **GAS 獨佔硬保護** | 純文字 `@` | `""` 或先佔位產生之小寫 UUID v4 `^[0-9a-f-]{36}$`（對應 `X-Line-Retry-Key`） |
+| `R` | `notify_retry_key` | **GAS 獨佔硬保護** | 純文字 `@` | `""` 或先佔位產生之小寫 UUID v4 `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`（對應 `X-Line-Retry-Key`） |
 | `S` | `notified_at` | **GAS 獨佔硬保護** | 純文字 `@` | `""` 或明確推播成功（`SENT`）時寫入之 UTC ISO-8601 時間 |
 | `T` | `cmd_epoch` | **GAS 獨佔硬保護** | 整數（`NUMBER` `"0"`） | `0..999999999`（建列初始 `0`，每次指令最終階段同批次原子 `+1`） |
 | `U` | `admin_action_result` | **GAS 獨佔硬保護** | 純文字 `@` | 最近一次 `admin_action` 核准或拒絕原因訊息 |
@@ -187,7 +187,7 @@
     ],
     "properties": {
       "member_id": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[^:\\u0000-\\u001F]+$" },
-      "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+      "name": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[^\\u0000-\\u001F]{1,100}$" },
       "phone": { "type": "string", "pattern": "^09[0-9]{8}$" },
       "national_id": { "type": "string", "pattern": "^([A-Za-z0-9]{6,20}|)$" },
       "birthday": { "type": "string", "pattern": "^(\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])|)$" },
@@ -269,7 +269,45 @@
 - **寫入前強制位元組斷言**：`json = JSON.stringify(claim)` 必須滿足 **`UTF8_BYTES(json) <= 126`** 且 **`UTF8_BYTES(key) + UTF8_BYTES(json) <= 182`**。
 
 ### 3.3 `STORE-01` 系統設定密鑰鍵與 `STORE-02` 按會員私密 Drive 冷檔 JSON Schema
-- **`STORE-01` 必填 5 項系統設定鍵**：`SPREADSHEET_ID`、`LINE_LOGIN_CHANNEL_ID`、`LINE_MESSAGING_CHANNEL_ACCESS_TOKEN`、`BIND_HMAC_SECRET`（`>= 32` 字元高熵密鑰）、`APP_BUILD_VERSION`；全部皆須為非空字串，且 5 鍵之 `sum(UTF8_BYTES(key) + UTF8_BYTES(value)) <= 4,096`（缺任一鍵或超長即 Fail-Closed 回 `STORAGE_OR_INTERNAL_ERROR`）。
+- **`STORE-01` 必填 5 項系統設定鍵正式 JSON Schema（`Store01SystemConfig`，對 `ScriptProperties` 中此 5 鍵構成之投影物件驗證）**：
+  ```json
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "Store01SystemConfig",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "SPREADSHEET_ID",
+      "LINE_LOGIN_CHANNEL_ID",
+      "LINE_MESSAGING_CHANNEL_ACCESS_TOKEN",
+      "BIND_HMAC_SECRET",
+      "APP_BUILD_VERSION"
+    ],
+    "properties": {
+      "SPREADSHEET_ID": { "type": "string", "pattern": "^[A-Za-z0-9_-]{10,128}$" },
+      "LINE_LOGIN_CHANNEL_ID": { "type": "string", "pattern": "^[0-9]{5,32}$" },
+      "LINE_MESSAGING_CHANNEL_ACCESS_TOKEN": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048,
+        "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001F]{1,2048}$"
+      },
+      "BIND_HMAC_SECRET": {
+        "type": "string",
+        "minLength": 32,
+        "maxLength": 512,
+        "pattern": "^[^\\u0000-\\u001F]{32,512}$"
+      },
+      "APP_BUILD_VERSION": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001F]{1,128}$"
+      }
+    }
+  }
+  ```
+  - **總位元組與閉包保證**：除逐鍵符合 `Store01SystemConfig`（其中 `APP_BUILD_VERSION` 強制為 `1..128` 字元無首尾空白、無控制字元字串，**與第 4.1 節 API 回應 `$defs.BackendVersion` 值域 100% 閉包一致**）外，5 鍵必須同時滿足 `sum(UTF8_BYTES(key) + UTF8_BYTES(value)) <= 4,096`；任一鍵缺漏、格式／長度不符（例如 `APP_BUILD_VERSION` 超過 `128` 字元或為空）或總位元組超限，一律 Fail-Closed 判定為設定異常並回傳 `ErrorResponse`（`code: "STORAGE_OR_INTERNAL_ERROR"`）。
 - **`STORE-02` 冷檔 `member-consumed-<member_id>-v<cold_ver>.json` 正式 JSON Schema**：
   ```json
   {
@@ -310,19 +348,25 @@
    - **Step P4（各動作 Request JSON Schema、`additionalProperties: false` 與鎖外欄位格式檢核）**：按 4.2 各動作定義之確定性順序檢核；通過後才呼叫 `GAS-03` `LockService.getScriptLock().waitLock(30000)`（逾時未取鎖立即回傳 **`LOCK_TIMEOUT_BUSY`**，`retryable: true`）。
 
 4. **全端點共用 JSON Schema 元件（`CommonApiDefs`）與統一錯誤回應 Schema（`ErrorResponse`）**：
-   - 所有成功與錯誤回應均強制通過 `GAS-09` 白名單重建與禁止鍵名斷言後輸出；`backend_version` 取自 `STORE-01.APP_BUILD_VERSION`（若 `STORE-01` 讀取異常無法取得，固定回退為 `"unconfigured"`）。
+   - 所有成功與錯誤回應均強制通過 `GAS-09` 白名單重建與禁止鍵名斷言後輸出。
+   - **`backend_version` 決定性取值與閉包規則**：讀取 `STORE-01.APP_BUILD_VERSION`——所有 **`SuccessResponse`**（含 `GET ?mode=health` 與 5 項業務動作）強制要求 `STORE-01` 通過第 3.3 節 `Store01SystemConfig` 驗證（故 `APP_BUILD_VERSION` 必滿足 `BackendVersion`：`1..128` 字元無首尾空白與控制字元；若 `APP_BUILD_VERSION` 缺漏、為空、含控制字元或長度 `> 128`，一律禁止回傳 `SuccessResponse`，改走 `STORAGE_OR_INTERNAL_ERROR` 錯誤回應）；所有 **`ErrorResponse`** 若 `APP_BUILD_VERSION` 可讀且符合 `BackendVersion` 則填入該值，否則（含 `ScriptProperties` 讀取失敗或 `APP_BUILD_VERSION` 長度 `> 128`／格式不符）一律固定填入 **`"unconfigured"`**，確保成功與失敗回應 100% 符合 `BackendVersion` Schema。
    ```json
    {
      "$schema": "https://json-schema.org/draft/2020-12/schema",
      "$id": "https://hiking-club.local/schemas/api-common.schema.json",
      "$defs": {
-       "BackendVersion": { "type": "string", "minLength": 1, "maxLength": 128 },
+       "BackendVersion": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 128,
+         "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001F]{1,128}$"
+       },
        "IsoUtc24": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$" },
        "NonEmptyMaskedName": {
          "type": "string",
          "minLength": 1,
          "maxLength": 100,
-         "pattern": "^(Ｏ|[^\\r\\n]Ｏ[^\\r\\n]*)$"
+         "pattern": "^(Ｏ|[^\\u0000-\\u001F]Ｏ[^\\u0000-\\u001F]*)$"
        },
        "ErrorCode": {
          "type": "string",
@@ -373,7 +417,7 @@
          "required": ["confirmed_count", "waitlist_count", "confirmed_meat_count", "confirmed_veg_count"],
          "properties": {
            "confirmed_count": { "type": "integer", "minimum": 0, "maximum": 999999 },
-           "waitlist_count": { "type": "integer", "minimum": 0, "maximum": 999999 },
+           "waitlist_count": { "type": "integer", "minimum": 0, "maximum": 999999999 },
            "confirmed_meat_count": { "type": "integer", "minimum": 0, "maximum": 999999 },
            "confirmed_veg_count": { "type": "integer", "minimum": 0, "maximum": 999999 }
          }
@@ -435,7 +479,7 @@
 - **觸發方式**：僅限 `GET <GAS_EXEC_URL>?mode=health`（無 Request Body；若帶任何額外 Query 參數依 4.1 第 2 點回 `CREDENTIAL_IN_URL_FORBIDDEN`）。
 - **鎖與儲存存取行為**：
   - **零排隊鎖**：**不呼叫 `LockService.getScriptLock()`**（`0` ms 鎖等待，永不與試算表交易競爭，亦永不回傳 `LOCK_TIMEOUT_BUSY`）。
-  - **唯讀 `STORE-01` 設定完整性檢查（`0` 次 Sheets API 呼叫、`0` 次 Drive I/O、`0` 寫入）**：唯讀檢查 `PropertiesService.getScriptProperties()` 中第 3.3 節定義之 5 項必填系統設定鍵（`SPREADSHEET_ID`、`LINE_LOGIN_CHANNEL_ID`、`LINE_MESSAGING_CHANNEL_ACCESS_TOKEN`、`BIND_HMAC_SECRET`、`APP_BUILD_VERSION`）均存在且 `trim()` 後非空、`BIND_HMAC_SECRET.length >= 32`，且 5 鍵之 `sum(UTF8_BYTES(key) + UTF8_BYTES(value)) <= 4,096`（回應中**絕不輸出**前 4 項密鑰／ID 值）。
+  - **唯讀 `STORE-01` 設定完整性檢查（`0` 次 Sheets API 呼叫、`0` 次 Drive I/O、`0` 寫入）**：唯讀讀取 `PropertiesService.getScriptProperties()`，嚴格依第 3.3 節 **`Store01SystemConfig` JSON Schema** 逐欄檢核 5 項必填系統設定鍵（`SPREADSHEET_ID`、`LINE_LOGIN_CHANNEL_ID`、`LINE_MESSAGING_CHANNEL_ACCESS_TOKEN`、`BIND_HMAC_SECRET`、`APP_BUILD_VERSION`——**明確包含 `APP_BUILD_VERSION` 長度必須為 `1..128` 字元且無首尾空白與控制字元，與 `BackendVersion` 完全一致**）及 5 鍵總位元組 `sum(UTF8_BYTES(key) + UTF8_BYTES(value)) <= 4,096`（回應中**絕不輸出**前 4 項密鑰／ID 值）。
 - **Success Response JSON Schema（`HealthSuccessResponse`，Draft 2020-12）**：
   ```json
   {
@@ -461,7 +505,7 @@
       "checked_at": "2026-12-08T09:00:00.000Z"
     }
     ```
-- **異常／設定缺漏失敗行為**：若 `ScriptProperties` 讀取拋出例外、5 項必填設定鍵缺漏任一項、`BIND_HMAC_SECRET` 長度 `< 32` 或 5 鍵總位元組 `> 4,096`，一律經 `GAS-09` 回傳標準 `ErrorResponse`（`status: "error"`、`backend_version`: 若 `APP_BUILD_VERSION` 可讀且 `1..128` 字元則填該值否則填 `"unconfigured"`、`error.code: "STORAGE_OR_INTERNAL_ERROR"`、`error.retryable: false`）。
+- **異常／設定不合規失敗行為**：凡 `ScriptProperties` 讀取拋出例外、5 項必填設定鍵缺漏任一項、任一鍵違反 `Store01SystemConfig`（**含 `APP_BUILD_VERSION` 為空、含首尾空白／控制字元或長度 `> 128` 字元**、`BIND_HMAC_SECRET` `< 32` 或 `> 512` 字元等）或 5 鍵總位元組 `> 4,096`，**健康檢查一律判定為失敗（絕不回傳 `status: "success"`）**，經 `GAS-09` 回傳標準 `ErrorResponse`（`status: "error"`、`backend_version`: 僅當 `APP_BUILD_VERSION` 本身符合 `BackendVersion` 時填入該值，否則固定填 **`"unconfigured"`**、`error.code: "STORAGE_OR_INTERNAL_ERROR"`、`error.retryable: false`）。
 - **冪等性**：純記憶體／`ScriptProperties` 唯讀檢查，完全冪等。
 
 ---
@@ -581,7 +625,7 @@
           "masked_name": {
             "type": "string",
             "maxLength": 100,
-            "pattern": "^(|Ｏ|[^\\r\\n]Ｏ[^\\r\\n]*)$"
+            "pattern": "^(|Ｏ|[^\\u0000-\\u001F]Ｏ[^\\u0000-\\u001F]*)$"
           },
           "applicable_price": { "type": "integer", "minimum": 0, "maximum": 9999999 },
           "registration": {
@@ -595,9 +639,13 @@
     }
   }
   ```
-  - **`me` 跨欄位決定性規則**：
-    1. 當 `caller_sub` 於 `TAB-02` 通過 `VALID_MEMBER_BINDING` 時：`me.is_member = true`、`me.applicable_price = activity.member_price`、`me.masked_name` 為名冊核准快照姓名之遮罩值（非空）；否則（含未綁定或解綁半提交暫態 Fail-Closed，`AC-02e(1)(2)`）：`me.is_member = false`、`me.applicable_price = activity.guest_price`。
-    2. 本人目標報名列選取：若當期活動存在 `line_sub === caller_sub && pay_status !== "取消"` 之有效列，回傳該唯一列；否則若存在歷史 `pay_status === "取消"` 列，回傳 `seq_no` 最大之最新 `取消` 列；若當期完全無任何紀錄，`me.registration = null`（此時若 `me.is_member === false`，`me.masked_name` 固定為 `""`；若 `me.is_member === true`，`me.masked_name` 為名冊遮罩姓名）。
+  - **`me` 跨欄位與 `me.masked_name` 完整 `2 × 2` 決定性來源規則**：
+    1. **會員資格與適用單價**：當 `caller_sub` 於 `TAB-02` 通過 `VALID_MEMBER_BINDING` 時，`me.is_member = true`、`me.applicable_price = activity.member_price`；否則（含從未綁定、已解綁或解綁半提交暫態 Fail-Closed，`AC-02e(1)(2)`），`me.is_member = false`、`me.applicable_price = activity.guest_price`。
+    2. **本人目標報名列 `targetRegistrationRow` 選取**：於 `TAB-03` 當期 `activity.activity_id` 下篩選 `line_sub === caller_sub` 之列——若存在 `pay_status !== "取消"` 之有效列，選取該唯一列（映射為 `me.registration`）；否則若存在一筆以上 `pay_status === "取消"` 之歷史列，選取 `seq_no` 最大之最新 `取消` 列（映射為 `me.registration`）；若當期完全無任何紀錄，`me.registration = null`。
+    3. **`me.masked_name` 全狀態唯一取值表（窮盡所有 `(me.is_member, me.registration)` 組合）**：
+       - **情況 A（`me.is_member === true`，不論 `me.registration` 為 `null` 或非 `null`）**：`me.masked_name = NameMasker(memberSnapshot.name)`（固定取自 `TAB-02` 該員核准 `effective_member_snapshot_json.name` 之遮罩值，必非空且符合 `NonEmptyMaskedName`）。
+       - **情況 B（`me.is_member === false && me.registration !== null`，含未綁定訪客已報名、原會員報名後遭幹部解除綁定、或未綁定者當期僅有歷史 `取消` 紀錄）**：`me.masked_name = NameMasker(targetRegistrationRow.name)`（**固定取自上述第 2 點選出之當期目標報名列 `TAB-03.name` 報名姓名快照遮罩值**，絕不讀取 `TAB-02` 名冊姓名，亦絕不為空字串，必符合 `NonEmptyMaskedName`）。
+       - **情況 C（`me.is_member === false && me.registration === null`，未綁定且當期活動完全無任何報名紀錄）**：`me.masked_name` **固定為空字串 `""`**。
   - **完整成功回應範例 A（已報名非會員，`me.registration` 為物件）**：
     ```json
     {
@@ -689,7 +737,7 @@
     "properties": {
       "action": { "const": "bind_member" },
       "id_token": { "type": "string", "minLength": 1 },
-      "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+      "name": { "type": "string", "minLength": 1, "maxLength": 120 },
       "phone": { "type": "string", "minLength": 10, "maxLength": 32 },
       "bind_code": { "type": "string", "minLength": 6 }
     }
@@ -697,7 +745,7 @@
   ```
 - **決定性驗證順序與重送／冪等語意**：
   1. **鎖外 Step P3**：`AUTH_REQUIRED` / `INVALID_ID_TOKEN`。
-  2. **鎖外 Step P4（Schema 與正規化格式檢核）**：不滿足 `BindMemberRequest`（含缺漏欄位、型別非字串、夾帶額外屬性）、或 `name.trim().length < 1`、`name.trim().length > 100`、`!/^09[0-9]{8}$/.test(normalizePhone(phone))`、`!/^[A-Za-z0-9]{6,}$/.test(bind_code.trim())` → 立即回傳 **`INVALID_INPUT`**。
+  2. **鎖外 Step P4（Schema 與正規化格式檢核）**：不滿足 `BindMemberRequest`（含缺漏欄位、型別非字串、夾帶額外屬性）、或 `!/^[^\u0000-\u001F]{1,100}$/.test(name.trim())`、`!/^09[0-9]{8}$/.test(normalizePhone(phone))`、`!/^[A-Za-z0-9]{6,}$/.test(bind_code.trim())` → 立即回傳 **`INVALID_INPUT`**。
   3. **取鎖與步驟 0 `MEM-H1`**：`waitLock(30000)` 逾時回 **`LOCK_TIMEOUT_BUSY`**；進鎖後先執行 `MEM-H1`（若前次同碼綁定於試算表三欄完整落盤前中斷，`MEM-H1` 自動清空殘留三欄並保留原 `effective_bind_code`，使本次持同一原碼**重送可成功完成綁定**，`AC-02e(2)`）。
   4. **鎖內重複綁定檢查**：若 `TAB-02` 已存在任一列 `line_sub === caller_sub`（含通過 `VALID_MEMBER_BINDING` 之已綁定列，或異常殘留列）→ 回傳 **`ALREADY_BOUND_MEMBER`**（`AC-02b(5)`）。
   5. **鎖內三因子配對與防重放核驗**：搜尋 `UNBOUND_ISSUED` 列滿足 `snapshot.name === name.trim() && snapshot.phone === normalizePhone(phone) && row.effective_bind_code === bind_code.trim()` 且該碼雜湊不在已消費集合內；查無相符列（含錯碼、已消費舊碼、預置未解綁新碼或目標列已綁他人）→ 統一回傳 **`BIND_VERIFICATION_FAILED`**（`AC-02b(1)(2)(4)`、`AC-02d`、`AC-02e(3)`）。
@@ -754,11 +802,11 @@
       "action": { "const": "register" },
       "id_token": { "type": "string", "minLength": 1 },
       "meal": { "type": "string", "enum": ["葷", "素"] },
-      "name": { "type": "string", "maxLength": 100 },
+      "name": { "type": "string", "maxLength": 120 },
       "phone": { "type": "string", "maxLength": 32 },
-      "national_id": { "type": "string", "maxLength": 20 },
-      "birthday": { "type": "string", "maxLength": 10 },
-      "emergency_contact": { "type": "string", "maxLength": 200 }
+      "national_id": { "type": "string", "maxLength": 32 },
+      "birthday": { "type": "string", "maxLength": 32 },
+      "emergency_contact": { "type": "string", "maxLength": 220 }
     }
   }
   ```
@@ -769,7 +817,7 @@
   3. **會員權威一致性檢查**：若 `TAB-02` 存在 `line_sub === caller_sub` 但未通過 `VALID_MEMBER_BINDING` 之異常列，Fail-Closed 回 **`MEMBER_AUTHORITY_ANOMALY`**（`REG-X9`）。
   4. **同場次重複報名攔截**：若 `TAB-03` 同 `activity.activity_id` 下已存在 `line_sub === caller_sub && pay_status !== "取消"` 之列，立即回傳 **`DUPLICATE_REGISTRATION`**（既有列 100% 不變，`AC-03c(1)`）。
   5. **依權威身分分流核驗 5 項投保個資**：
-     - **已綁定 `會員`**：忽略請求內自帶之 `name`、`phone`、`national_id`、`birthday`、`emergency_contact`，100% 讀取 `TAB-02` 該員 `effective_member_snapshot_json`；若任一欄為空或格式不合法（`name.trim()` `1..100`、`phone` `^09[0-9]{8}$`、`national_id` `^[A-Za-z0-9]{6,20}$`、`birthday` 合法 `YYYY-MM-DD`、`emergency_contact.trim()` `1..200`），回傳 **`INCOMPLETE_MEMBER_PROFILE`**（`AC-03a(3)`）。
+     - **已綁定 `會員`**：忽略請求內自帶之 `name`、`phone`、`national_id`、`birthday`、`emergency_contact`，100% 讀取 `TAB-02` 該員 `effective_member_snapshot_json`；若任一欄為空或格式不合法（`name.trim()` 匹配 `^[^\u0000-\u001F]{1,100}$`、`phone` 匹配 `^09[0-9]{8}$`、`national_id` 匹配 `^[A-Za-z0-9]{6,20}$`、`birthday` 合法曆法日期 `YYYY-MM-DD`、`emergency_contact.trim()` `1..200` 字元），回傳 **`INCOMPLETE_MEMBER_PROFILE`**（`AC-03a(3)`）。
      - **未綁定 `非會員`**：強制要求請求內同時提供上述 5 欄且經 `trim`／`normalizePhone`／`normalizeBirthday` 後全數符合同一格式規則；缺任一欄或格式不符即回傳 **`INVALID_INPUT`**（`AC-03a(2)`）。
   6. **名額與防插隊判定**：當 `confirmed_count < activity.effective_max_people && waitlist_count === 0` 時指派 `pay_status = "未繳"`，否則指派 `pay_status = "候補"`（`last5 = ""`）。
 - **Request 範例（會員／非會員）與 Success Response JSON Schema（`RegisterSuccessResponse`，Draft 2020-12）**：
@@ -923,35 +971,144 @@
 
 ---
 
-## 五、外部 LINE 官方平台介面合約（Outbound LINE API Contracts）
+## 五、外部 LINE 官方平台介面 Request / Response 正式合約（Outbound LINE API Contracts）
 
-1. **LINE `id_token` 官方驗章介面（`GAS-02` 鎖外呼叫）**：
-   - **Endpoint**：`POST https://api.line.me/oauth2/v2.1/verify`
-   - **Content-Type**：`application/x-www-form-urlencoded`
-   - **Payload**：`id_token=<urlencoded_id_token>&client_id=<LINE_LOGIN_CHANNEL_ID>`
-   - **通過判定**：HTTP `200`，且回應 JSON 同時滿足 `iss === "https://access.line.me"`、`aud === LINE_LOGIN_CHANNEL_ID`（字串完全相等）、`typeof exp === "number" && exp * 1000 > Date.now()`、`typeof sub === "string" && /^[A-Za-z0-9._-]{1,64}$/.test(sub)`；任一不符或拋出例外即回 `INVALID_ID_TOKEN`。
-2. **LINE Messaging API 收款確認單向推播介面（`GAS-08` 鎖內先佔位 `SENDING` 後呼叫）**：
-   - **Endpoint**：`POST https://api.line.me/v2/bot/message/push`
-   - **Headers**：
-     - `Authorization: Bearer <LINE_MESSAGING_CHANNEL_ACCESS_TOKEN>`
-     - `Content-Type: application/json; charset=UTF-8`
-     - `X-Line-Retry-Key: <notify_retry_key>`（小寫 UUID v4，與第 1 階段落盤至 `TAB-03.notify_retry_key` 之值完全一致）
-   - **Payload（零敏感個資）**：
-     ```json
-     {
-       "to": "<row.line_sub>",
-       "messages": [
-         {
-           "type": "text",
-           "text": "【登山社收款確認】活動：<activity.title>\n報名序號：#<seq_no>（<masked_name>）\n確認金額：NT$ <amount>\n對帳狀態：已繳費完成，感謝您的報名！"
-         }
-       ]
-     }
-     ```
-   - **HTTP 回應狀態碼至 `notify_state` 確定性映射**：
-     - HTTP `200` 或 HTTP `409`（同 `X-Line-Retry-Key` 已受理）→ `notify_state = "SENT"`、寫入 `notified_at`、`TAB-04` 記 `SUCCESS`；
-     - HTTP `400`、`401`、`403`、`404`（明確拒絕受理、保證 `0` 則投遞）→ `notify_state = "FAILED_RETRYABLE"`、`notified_at = ""`、`TAB-04` 記 `FAILED`；
-     - HTTP `429`、`5xx`、其他未列狀態碼、網路例外，或撞上 GAS `360s` 執行硬限後由後續行程步驟 0 補償復原 → `notify_state = "UNKNOWN_LOCKED"`、`notified_at = ""`、`TAB-04` 記 `UNKNOWN_LOCKED`（永久禁止重送，`INV-07`）。
+### 5.1 LINE `id_token` 官方驗章介面（`GAS-02` 鎖外呼叫）
+
+- **Outbound HTTP Request**：
+  - **Method & Endpoint**：`POST https://api.line.me/oauth2/v2.1/verify`
+  - **Headers**：`Content-Type: application/x-www-form-urlencoded`
+  - **Body（Form-Urlencoded，嚴格僅此 2 參數）**：`id_token=<encodeURIComponent(id_token)>&client_id=<encodeURIComponent(LINE_LOGIN_CHANNEL_ID)>`
+  - **呼叫選項**：`UrlFetchApp.fetch(url, { method: "post", contentType: "application/x-www-form-urlencoded", payload, muteHttpExceptions: true })`（外層包覆 `try / catch`）。
+- **Inbound Success Response JSON Schema（`LineIdTokenVerifySuccessResponse`，Draft 2020-12）**：
+  - 因 LINE OIDC Verify 端點除核心必填聲明外，會依授權範圍附帶 `iat`、`amr`、`name`、`picture`、`email`、`auth_time` 等選填屬性，故 Schema 明確設定 **`additionalProperties: true`**（允許 LINE 回傳選填聲明，但 **`GAS-02` 驗章通過後僅提取 `sub` 單一欄位並立即丟棄其餘所有屬性，絕不儲存或信任回應內之 `name`/`email` 等個資**）：
+  ```json
+  {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "LineIdTokenVerifySuccessResponse",
+    "type": "object",
+    "additionalProperties": true,
+    "required": ["iss", "sub", "aud", "exp"],
+    "properties": {
+      "iss": { "const": "https://access.line.me" },
+      "sub": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
+      "aud": { "type": "string", "pattern": "^[0-9]{5,32}$" },
+      "exp": { "type": "integer", "minimum": 1, "maximum": 99999999999 },
+      "iat": { "type": "integer", "minimum": 0, "maximum": 99999999999 }
+    }
+  }
+  ```
+- **Inbound 錯誤／非 JSON 回應與決定性判定規則**：
+  1. LINE 失敗回應通常為 HTTP `400`／`401` JSON `{"error": string, "error_description"?: string}`，亦可能於閘道異常時回傳 `429`／`5xx`、空本體或非 JSON HTML。
+  2. **唯一通過條件**：`UrlFetchApp.fetch` 未拋出例外、HTTP 狀態碼嚴格等於 `200`、回應 UTF-8 文字經 `JSON.parse` 成功解析為純 JSON 物件（非陣列、非 `null`）、通過上述 `LineIdTokenVerifySuccessResponse` Schema（若 `iat` 存在但非非負整數亦視為違反 Schema 拒絕），且同時滿足執行期斷言 **`parsed.aud === LINE_LOGIN_CHANNEL_ID`**（字串完全相等）與 **`parsed.exp * 1000 > Date.now()`**。
+  3. **失敗與非 JSON 處置**：違反上述任一條件（含非 `200` 狀態碼、`JSON.parse` 失敗、空字串／HTML 非 JSON 本體、必填欄位缺漏／型別不符、過期或網路例外），`GAS-02` 一律丟棄外部回應內容（不寫入日誌、不外洩至客戶端）並確定性回傳 **`ErrorResponse`（`error.code = "INVALID_ID_TOKEN"`，`retryable = false`）**。
+
+---
+
+### 5.2 LINE Messaging API 收款確認單向推播介面（`GAS-08` 鎖內先佔位 `SENDING` 後呼叫）
+
+- **Outbound HTTP Request**：
+  - **Method & Endpoint**：`POST https://api.line.me/v2/bot/message/push`
+  - **Headers**：
+    - `Authorization: Bearer <LINE_MESSAGING_CHANNEL_ACCESS_TOKEN>`
+    - `Content-Type: application/json; charset=UTF-8`
+    - `X-Line-Retry-Key: <notify_retry_key>`（小寫 UUID v4，與第 1 階段落盤至 `TAB-03.notify_retry_key` 完全一致）
+  - **Outbound Request Body JSON Schema（`LinePushMessageRequest`，Draft 2020-12，`additionalProperties: false`）**：
+    ```json
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "LinePushMessageRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["to", "messages"],
+      "properties": {
+        "to": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
+        "messages": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "text"],
+            "properties": {
+              "type": { "const": "text" },
+              "text": { "type": "string", "minLength": 1, "maxLength": 2000 }
+            }
+          }
+        }
+      }
+    }
+    ```
+  - **固定訊息模板（零敏感個資，展開後長度恆 `<= 450` 字元 `< 2000`）**：
+    ```json
+    {
+      "to": "U1234567890abcdef1234567890abcdef",
+      "messages": [
+        {
+          "type": "text",
+          "text": "【登山社收款確認】活動：12月大屯主峰連走\n報名序號：#2（王Ｏ）\n確認金額：NT$ 1100\n對帳狀態：已繳費完成，感謝您的報名！"
+        }
+      ]
+    }
+    ```
+- **Inbound Response JSON Schemas（成功／錯誤本體結構）與非 JSON 容錯定案**：
+  - **成功／冪等重送本體 Schema（`LinePushAcceptedBody`，HTTP `200` 或 `409`）**：LINE Push 成功通常回傳 `{ "sentMessages": [{ "id": "...", "quoteToken": "..." }] }` 或空物件 `{}`；`409` 冪等重送可能附帶 `message` 欄位，故定義如下：
+    ```json
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "LinePushAcceptedBody",
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "sentMessages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": ["id"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "quoteToken": { "type": "string" }
+            }
+          }
+        },
+        "message": { "type": "string" }
+      }
+    }
+    ```
+  - **錯誤本體 Schema（`LinePushErrorBody`，HTTP `4xx`／`5xx` JSON 回應）**：
+    ```json
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "LinePushErrorBody",
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["message"],
+      "properties": {
+        "message": { "type": "string", "minLength": 1 },
+        "details": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "message": { "type": "string" },
+              "property": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+    ```
+- **HTTP 狀態碼與非 JSON／異常本體至 `TAB-03`／`TAB-04` 之唯一決定性映射（HTTP 狀態碼優先鐵律）**：
+  - **為什麼必須以 HTTP 狀態碼為唯一投遞狀態判準**：一旦 LINE 回傳 HTTP `200` 或 `409`，代表訊息已獲 LINE 伺服器受理投遞；即使回應本體為空字串、非 JSON 或不符合 `LinePushAcceptedBody`，**絕不可因本體解析失敗而誤判為 `FAILED_RETRYABLE`**（否則重試將發送第 2 則訊息違反 `INV-07` 至多一次保證）。
+  - **五類完整映射表**：
+    1. **HTTP `200` 或 HTTP `409`（不論本體是否為合法 JSON）** → `TAB-03.notify_state = "SENT"`、寫入 `notified_at`（`iso24`）；`TAB-04.result_type = "SUCCESS"`、`http_status = String(code)`；若本體可解析為 `LinePushAcceptedBody` 且 `sentMessages[0].id` 匹配 `^[A-Za-z0-9_-]{1,64}$`，`detail_message = "LINE push accepted (msg_id=" + id + ")"`，否則固定寫入 `"LINE push accepted (HTTP " + code + ")"`。
+    2. **HTTP `400`、`401`、`403`、`404`（明確拒絕受理、保證 `0` 則投遞）** → `TAB-03.notify_state = "FAILED_RETRYABLE"`、`notified_at = ""`；`TAB-04.result_type = "FAILED"`、`http_status = String(code)`；若本體可解析為 `LinePushErrorBody`，取 `parsed.message` 移除控制字元並截斷至 `<= 200` 字元組成 `"LINE rejected: " + sanitizedMsg`，若本體為空或非 JSON／不符 Schema 則固定寫入 `"LINE rejected (HTTP " + code + ", non-JSON or empty body)"`。
+    3. **HTTP `429`、`5xx` 或其他未列 HTTP 狀態碼（不論本體是否為 JSON）** → `TAB-03.notify_state = "UNKNOWN_LOCKED"`、`notified_at = ""`；`TAB-04.result_type = "UNKNOWN_LOCKED"`、`http_status = String(code)`、`detail_message = "LINE uncertain outcome locked (HTTP " + code + ")"`（永久禁止重送，`INV-07`）。
+    4. **`UrlFetchApp.fetch` 拋出網路／執行期例外** → `TAB-03.notify_state = "UNKNOWN_LOCKED"`、`notified_at = ""`；`TAB-04.result_type = "UNKNOWN_LOCKED"`、`http_status = "NETWORK_EXCEPTION"`、`detail_message = "LINE push network/runtime exception; locked against retry"`。
+    5. **撞上 GAS `360s` 執行硬限中斷後由後續行程步驟 0 無外呼補償收斂** → `TAB-03.notify_state = "UNKNOWN_LOCKED"`、`notified_at = ""`；`TAB-04.result_type = "UNKNOWN_LOCKED"`、`http_status = "EXEC_TERMINATED_RECOVERY"`、`detail_message = "Recovered interrupted SENDING claim; locked against retry"`。
 
 ---
 
