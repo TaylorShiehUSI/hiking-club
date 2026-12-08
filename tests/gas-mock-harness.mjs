@@ -289,56 +289,83 @@ export function createGasTestHarness(options = {}) {
       ProtectionType: { RANGE: "RANGE", SHEET: "SHEET" },
       openById: (id) => {
         if (id !== spreadsheet.spreadsheetId) throw new Error("Spreadsheet not found");
+        function makeProtectionHandle(sh, pr) {
+          const rng = pr.range || {};
+          return {
+            getDescription: () => pr.description || "",
+            isWarningOnly: () => Boolean(pr.warningOnly),
+            setWarningOnly: (flag) => {
+              pr.warningOnly = Boolean(flag);
+            },
+            getUnprotectedRanges: () => Array.isArray(pr.unprotectedRanges) ? pr.unprotectedRanges : [],
+            getRange: () => ({
+              getSheet: () => ({ getName: () => sh.title }),
+              getRow: () => (rng.startRowIndex !== undefined ? rng.startRowIndex : 0) + 1,
+              getLastRow: () => (rng.endRowIndex !== undefined ? rng.endRowIndex : sh.rowCount),
+              getColumn: () => (rng.startColumnIndex !== undefined ? rng.startColumnIndex : 0) + 1,
+              getLastColumn: () => (rng.endColumnIndex !== undefined ? rng.endColumnIndex : sh.columnCount)
+            }),
+            addEditor: (em) => {
+              const email = typeof em === "string" ? em : (em && typeof em.getEmail === "function" ? em.getEmail() : "");
+              if (!pr.editors) pr.editors = { users: [] };
+              if (!Array.isArray(pr.editors.users)) pr.editors.users = [];
+              if (email && !pr.editors.users.includes(email)) pr.editors.users.push(email);
+            },
+            getEditors: () => {
+              const users = (pr.editors && Array.isArray(pr.editors.users)) ? pr.editors.users : [];
+              return users.map((u) => ({ getEmail: () => u }));
+            },
+            removeEditors: (arr) => {
+              if (hooks.failRemoveProtectionEditors) return;
+              const toStrip = new Set(
+                (arr || []).map((x) => (typeof x === "string" ? x : (x && typeof x.getEmail === "function" ? x.getEmail() : ""))).filter(Boolean)
+              );
+              const cur = (pr.editors && Array.isArray(pr.editors.users)) ? pr.editors.users : [];
+              pr.editors = {
+                ...(pr.editors || {}),
+                users: cur.filter((u) => u === ownerEmail || !toStrip.has(u))
+              };
+              if (!pr.editors.users.includes(ownerEmail)) pr.editors.users.push(ownerEmail);
+              pr.ownerOnlyLocked = true;
+            },
+            canDomainEdit: () => Boolean(pr.editors && pr.editors.domainUsersCanEdit),
+            setDomainEdit: (flag) => {
+              if (!pr.editors) pr.editors = { users: [ownerEmail] };
+              pr.editors.domainUsersCanEdit = Boolean(flag);
+            }
+          };
+        }
+        function filterProtectionsForSheet(sh, pType) {
+          const out = [];
+          for (const pr of sh.protectedRanges) {
+            const rng = pr.range || {};
+            const isWholeSheet =
+              rng.startRowIndex === undefined &&
+              rng.endRowIndex === undefined &&
+              rng.startColumnIndex === undefined &&
+              rng.endColumnIndex === undefined;
+            if (pType === "SHEET" && !isWholeSheet) continue;
+            if (pType === "RANGE" && isWholeSheet) continue;
+            out.push(makeProtectionHandle(sh, pr));
+          }
+          return out;
+        }
         return {
           getId: () => id,
+          getSheetByName: (name) => {
+            const sh = findSheetByTitle(name);
+            if (!sh) return null;
+            return {
+              getName: () => sh.title,
+              getMaxRows: () => sh.rowCount,
+              getMaxColumns: () => sh.columnCount,
+              getProtections: (pType) => filterProtectionsForSheet(sh, pType)
+            };
+          },
           getProtections: (pType) => {
             const out = [];
             for (const sh of spreadsheet.sheets) {
-              for (const pr of sh.protectedRanges) {
-                const rng = pr.range || {};
-                const isWholeSheet =
-                  rng.startRowIndex === undefined &&
-                  rng.endRowIndex === undefined &&
-                  rng.startColumnIndex === undefined &&
-                  rng.endColumnIndex === undefined;
-                if (pType === "SHEET" && !isWholeSheet) continue;
-                if (pType === "RANGE" && isWholeSheet) continue;
-                out.push({
-                  getDescription: () => pr.description || "",
-                  setWarningOnly: (flag) => {
-                    pr.warningOnly = Boolean(flag);
-                  },
-                  addEditor: (em) => {
-                    const email = typeof em === "string" ? em : (em && typeof em.getEmail === "function" ? em.getEmail() : "");
-                    if (!pr.editors) pr.editors = { users: [] };
-                    if (!Array.isArray(pr.editors.users)) pr.editors.users = [];
-                    if (email && !pr.editors.users.includes(email)) pr.editors.users.push(email);
-                  },
-                  getEditors: () => {
-                    const users = (pr.editors && Array.isArray(pr.editors.users)) ? pr.editors.users : [];
-                    return users.map((u) => ({ getEmail: () => u }));
-                  },
-                  removeEditors: (arr) => {
-                    if (hooks.failRemoveProtectionEditors) return;
-                    const toStrip = new Set(
-                      (arr || []).map((x) => (typeof x === "string" ? x : (x && typeof x.getEmail === "function" ? x.getEmail() : ""))).filter(Boolean)
-                    );
-                    const cur = (pr.editors && Array.isArray(pr.editors.users)) ? pr.editors.users : [];
-                    // Real Google Sheets behavior: owner is irrevocably kept, all others removed, and range flips to ownerOnlyLock=true
-                    pr.editors = {
-                      ...(pr.editors || {}),
-                      users: cur.filter((u) => u === ownerEmail || !toStrip.has(u))
-                    };
-                    if (!pr.editors.users.includes(ownerEmail)) pr.editors.users.push(ownerEmail);
-                    pr.ownerOnlyLocked = true;
-                  },
-                  canDomainEdit: () => Boolean(pr.editors && pr.editors.domainUsersCanEdit),
-                  setDomainEdit: (flag) => {
-                    if (!pr.editors) pr.editors = { users: [ownerEmail] };
-                    pr.editors.domainUsersCanEdit = Boolean(flag);
-                  }
-                });
-              }
+              out.push(...filterProtectionsForSheet(sh, pType));
             }
             return out;
           }

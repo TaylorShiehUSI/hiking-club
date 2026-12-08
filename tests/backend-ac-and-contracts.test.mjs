@@ -118,8 +118,8 @@ test("GAS-10, AC-06a & G05-002/006: Sheet initialization, hard protections, trig
   };
   assert.throws(() => hFailProt.app.onSpreadsheetEditInstalled({}), /硬保護範圍/);
 
-  // G06-007 Fault-Injection Proofs: even when Sheets API editors.users only contains ownerEmail,
-  // missing native Protection service, missing removeEditors method, or <8 native rules MUST abort!
+  // G06-007 Fault-Injection Proofs:
+  // 1) Missing native getSheetByName / getProtections or missing removeEditors method MUST abort
   const hNoGetProt = createGasTestHarness();
   hNoGetProt.app.configureScriptProperties({
     SPREADSHEET_ID: hNoGetProt.spreadsheetId,
@@ -128,8 +128,8 @@ test("GAS-10, AC-06a & G05-002/006: Sheet initialization, hard protections, trig
     BIND_HMAC_SECRET: hNoGetProt.hmacSecret,
     APP_BUILD_VERSION: hNoGetProt.buildVersion
   });
-  hNoGetProt.env.SpreadsheetApp.openById = (id) => ({ getId: () => id }); // missing getProtections
-  assert.throws(() => hNoGetProt.app.initializeSpreadsheetAndTriggers(), /getProtections/);
+  hNoGetProt.env.SpreadsheetApp.openById = (id) => ({ getId: () => id }); // missing getSheetByName
+  assert.throws(() => hNoGetProt.app.initializeSpreadsheetAndTriggers(), /getSheetByName/);
 
   const hNoRemoveMethod = createGasTestHarness();
   hNoRemoveMethod.configureDefaultSystem();
@@ -138,14 +138,25 @@ test("GAS-10, AC-06a & G05-002/006: Sheet initialization, hard protections, trig
     const ss = origOpen(id);
     return {
       getId: () => id,
-      getProtections: (t) =>
-        ss.getProtections(t).map((p) => ({
-          getDescription: p.getDescription,
-          setWarningOnly: p.setWarningOnly,
-          addEditor: p.addEditor,
-          getEditors: p.getEditors
-          // removeEditors intentionally omitted while Sheets API editors.users is clean!
-        }))
+      getSheetByName: (name) => {
+        const sh = ss.getSheetByName(name);
+        return {
+          getName: sh.getName,
+          getMaxRows: sh.getMaxRows,
+          getMaxColumns: sh.getMaxColumns,
+          getProtections: (t) =>
+            sh.getProtections(t).map((p) => ({
+              getDescription: p.getDescription,
+              setWarningOnly: p.setWarningOnly,
+              isWarningOnly: p.isWarningOnly,
+              getRange: p.getRange,
+              getUnprotectedRanges: p.getUnprotectedRanges,
+              addEditor: p.addEditor,
+              getEditors: p.getEditors
+              // removeEditors intentionally omitted while Sheets API editors.users is clean!
+            }))
+        };
+      }
     };
   };
   assert.throws(() => hNoRemoveMethod.app.onCompensationTick(), /缺少必要權限鎖定方法/);
@@ -157,10 +168,51 @@ test("GAS-10, AC-06a & G05-002/006: Sheet initialization, hard protections, trig
     const ss = origOpen8(id);
     return {
       getId: () => id,
-      getProtections: (t) => (t === "SHEET" ? [] : ss.getProtections(t)) // drops Notifications SHEET protection -> 7 < 8
+      getSheetByName: (name) => {
+        const sh = ss.getSheetByName(name);
+        return {
+          getName: sh.getName,
+          getMaxRows: sh.getMaxRows,
+          getMaxColumns: sh.getMaxColumns,
+          getProtections: (t) => (t === "SHEET" ? [] : sh.getProtections(t)) // drops Notifications SHEET protection -> 7 < 8
+        };
+      }
     };
   };
-  assert.throws(() => hFewerThan8.app.onCompensationTick(), /不足 8 組/);
+  assert.throws(() => hFewerThan8.app.onCompensationTick(), /總數不符/);
+
+  // 2) Codex Round 5 exact counterexample: remove Registrations_Authority_P_U and duplicate Activities_Header
+  // so total count remains 8 — both onSpreadsheetEditInstalled and onCompensationTick MUST detect & abort!
+  const hDupMask = createGasTestHarness();
+  hDupMask.configureDefaultSystem();
+  const actSheet = hDupMask.spreadsheet.sheets.find((s) => s.title === "Activities");
+  const regSheet = hDupMask.spreadsheet.sheets.find((s) => s.title === "Registrations");
+  regSheet.protectedRanges = regSheet.protectedRanges.filter(
+    (p) => p.description !== "HIKING_CLUB_HARD_PROTECT:Registrations_Authority_P_U"
+  );
+  const dupHeader = JSON.parse(JSON.stringify(actSheet.protectedRanges[0]));
+  dupHeader.protectedRangeId = 99999;
+  actSheet.protectedRanges.push(dupHeader);
+  assert.throws(() => hDupMask.app.onCompensationTick(), /硬保護/);
+  assert.throws(() => hDupMask.app.onSpreadsheetEditInstalled({}), /硬保護/);
+
+  // 3) Tampered coordinates (e.g. shrinking Registrations_Authority_P_U to endColumnIndex 16 instead of 21) MUST abort!
+  const hBadCoord = createGasTestHarness();
+  hBadCoord.configureDefaultSystem();
+  const regSheet2 = hBadCoord.spreadsheet.sheets.find((s) => s.title === "Registrations");
+  const puRule = regSheet2.protectedRanges.find(
+    (p) => p.description === "HIKING_CLUB_HARD_PROTECT:Registrations_Authority_P_U"
+  );
+  puRule.range.endColumnIndex = 16; // leaves Q:U unprotected!
+  assert.throws(() => hBadCoord.app.onCompensationTick(), /座標與 Gate 5 規格不符/);
+  assert.throws(() => hBadCoord.app.onSpreadsheetEditInstalled({}), /座標與 Gate 5 規格不符/);
+
+  // 4) Unprotected exception hole added inside Notifications_WholeSheet MUST abort!
+  const hHole = createGasTestHarness();
+  hHole.configureDefaultSystem();
+  const ntfSheet = hHole.spreadsheet.sheets.find((s) => s.title === "Notifications");
+  ntfSheet.protectedRanges[0].unprotectedRanges = [{ sheetId: ntfSheet.sheetId, startRowIndex: 1, endRowIndex: 2 }];
+  assert.throws(() => hHole.app.onCompensationTick(), /座標與 Gate 5 規格不符/);
 
   // GET ?mode=health success contract (G05-002)
   const healthOk = h.callGet({ mode: ["health"] });
