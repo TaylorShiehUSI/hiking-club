@@ -1,0 +1,652 @@
+{
+  "patrolStartedAtUtc": "2026-12-08T09:41:53.116Z",
+  "patrolCompletedAtUtc": "2026-12-08T09:42:40.435Z",
+  "acquiredGlobalLock": true,
+  "scriptPropertiesLoaded": true,
+  "appBuildVersion": "gas-008654ea5c70-v12",
+  "spreadsheetId": "1riwalb46RhtFiNJgTw5SZCLw9VxIhfd0xT2M2GVLuls",
+  "triggerEntrypoint": "onCompensationTick",
+  "isCompensationTick": true,
+  "needsHardProtectionHealBefore": false,
+  "enteredHardProtectionPatrol": true,
+  "patrolStepsCompleted": [
+    "step0_recovery_and_self_heal",
+    "enforce_8_canonical_hard_protections",
+    "audit_activities_table",
+    "audit_members_table_and_commands",
+    "consume_registrations_commands",
+    "ensure_blank_buffer_rows"
+  ],
+  "hardProtectionAudit": {
+    "ownerEmailMasked": "t***eh@gmail.com",
+    "uniqueRulesVerified": 8,
+    "sheetsApiFixRequestsCount": 0,
+    "postCheckNeedsHeal": false,
+    "beforeNativeProtections": [
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Activities_Header",
+        "tabTitle": "Activities",
+        "protectionType": "RANGE",
+        "range": {
+          "rowStart1Based": 1,
+          "rowEnd1Based": 1,
+          "colStart1Based": 1,
+          "colEnd1Based": 22,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 22
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Activities_Authority_K_V",
+        "tabTitle": "Activities",
+        "protectionType": "RANGE",
+        "range": {
+          "rowStart1Based": 2,
+          "rowEnd1Based": 501,
+          "colStart1Based": 11,
+          "colEnd1Based": 22,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 22
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Members_Authority_I_U",
+        "tabTitle": "Members",
+        "protectionType": "RANGE",
+        "range": {
+          "rowStart1Based": 2,
+          "rowEnd1Based": 501,
+          "colStart1Based": 9,
+          "colEnd1Based": 21,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 21
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Members_Header",
+        "tabTitle": "Members",
+        "protectionType": "RANGE",
+        "range": {
+          "rowStart1Based": 1,
+          "rowEnd1Based": 1,
+          "colStart1Based": 1,
+          "colEnd1Based": 21,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 21
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Registrations_Authority_P_U",
+        "tabTitle": "Registrations",
+        "protectionType": "RANGE",
+        "range": {
+          "rowStart1Based": 2,
+          "rowEnd1Based": 501,
+          "colStart1Based": 16,
+          "colEnd1Based": 21,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 21
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Registrations_Authority_A_N",
+        "tabTitle": "Registrations",
+        "protectionType": "RANGE",
+        "range": {
+          "rowStart1Based": 2,
+          "rowEnd1Based": 501,
+          "colStart1Based": 1,
+          "colEnd1Based": 14,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 21
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Registrations_Header",
+        "tabTitle": "Registrations",
+        "protectionType": "RANGE",
+        "range": {
+          "rowStart1Based": 1,
+          "rowEnd1Based": 1,
+          "colStart1Based": 1,
+          "colEnd1Based": 21,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 21
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Notifications_WholeSheet",
+        "tabTitle": "Notifications",
+        "protectionType": "SHEET",
+        "range": {
+          "wholeSheet": true,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 8
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      }
+    ],
+    "beforeSheetsApiProtectedRanges": [
+      {
+        "protectedRangeId": 306571192,
+        "description": "HIKING_CLUB_HARD_PROTECT:Activities_Header",
+        "tabTitle": "Activities",
+        "sheetId": 1020294600,
+        "range0Based": {
+          "startRowIndex": 0,
+          "endColumnIndex": 22,
+          "endRowIndex": 1,
+          "startColumnIndex": 0,
+          "sheetId": 1020294600
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "protectedRangeId": 73783243,
+        "description": "HIKING_CLUB_HARD_PROTECT:Activities_Authority_K_V",
+        "tabTitle": "Activities",
+        "sheetId": 1020294600,
+        "range0Based": {
+          "endColumnIndex": 22,
+          "startColumnIndex": 10,
+          "sheetId": 1020294600,
+          "startRowIndex": 1
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "protectedRangeId": 1030814726,
+        "description": "HIKING_CLUB_HARD_PROTECT:Members_Authority_I_U",
+        "tabTitle": "Members",
+        "sheetId": 1663015368,
+        "range0Based": {
+          "sheetId": 1663015368,
+          "startRowIndex": 1,
+          "endColumnIndex": 21,
+          "startColumnIndex": 8
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "protectedRangeId": 221294022,
+        "description": "HIKING_CLUB_HARD_PROTECT:Members_Header",
+        "tabTitle": "Members",
+        "sheetId": 1663015368,
+        "range0Based": {
+          "startRowIndex": 0,
+          "endColumnIndex": 21,
+          "startColumnIndex": 0,
+          "endRowIndex": 1,
+          "sheetId": 1663015368
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "protectedRangeId": 1786542753,
+        "description": "HIKING_CLUB_HARD_PROTECT:Registrations_Authority_P_U",
+        "tabTitle": "Registrations",
+        "sheetId": 2135318706,
+        "range0Based": {
+          "endColumnIndex": 21,
+          "startColumnIndex": 15,
+          "sheetId": 2135318706,
+          "startRowIndex": 1
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "protectedRangeId": 1937485372,
+        "description": "HIKING_CLUB_HARD_PROTECT:Registrations_Authority_A_N",
+        "tabTitle": "Registrations",
+        "sheetId": 2135318706,
+        "range0Based": {
+          "startRowIndex": 1,
+          "endColumnIndex": 14,
+          "sheetId": 2135318706,
+          "startColumnIndex": 0
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "protectedRangeId": 35696373,
+        "description": "HIKING_CLUB_HARD_PROTECT:Registrations_Header",
+        "tabTitle": "Registrations",
+        "sheetId": 2135318706,
+        "range0Based": {
+          "endRowIndex": 1,
+          "startColumnIndex": 0,
+          "startRowIndex": 0,
+          "sheetId": 2135318706,
+          "endColumnIndex": 21
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "protectedRangeId": 1481683858,
+        "description": "HIKING_CLUB_HARD_PROTECT:Notifications_WholeSheet",
+        "tabTitle": "Notifications",
+        "sheetId": 1349969971,
+        "range0Based": {
+          "sheetId": 1349969971
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      }
+    ],
+    "afterNativeProtections": [
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Activities_Header",
+        "tabTitle": "Activities",
+        "protectionType": "RANGE",
+        "range": {
+          "rowStart1Based": 1,
+          "rowEnd1Based": 1,
+          "colStart1Based": 1,
+          "colEnd1Based": 22,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 22
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Activities_Authority_K_V",
+        "tabTitle": "Activities",
+        "protectionType": "RANGE",
+        "range": {
+          "rowStart1Based": 2,
+          "rowEnd1Based": 501,
+          "colStart1Based": 11,
+          "colEnd1Based": 22,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 22
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Members_Authority_I_U",
+        "tabTitle": "Members",
+        "protectionType": "RANGE",
+        "range": {
+          "rowStart1Based": 2,
+          "rowEnd1Based": 501,
+          "colStart1Based": 9,
+          "colEnd1Based": 21,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 21
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Members_Header",
+        "tabTitle": "Members",
+        "protectionType": "RANGE",
+        "range": {
+          "rowStart1Based": 1,
+          "rowEnd1Based": 1,
+          "colStart1Based": 1,
+          "colEnd1Based": 21,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 21
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Registrations_Authority_P_U",
+        "tabTitle": "Registrations",
+        "protectionType": "RANGE",
+        "range": {
+          "rowStart1Based": 2,
+          "rowEnd1Based": 501,
+          "colStart1Based": 16,
+          "colEnd1Based": 21,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 21
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Registrations_Authority_A_N",
+        "tabTitle": "Registrations",
+        "protectionType": "RANGE",
+        "range": {
+          "rowStart1Based": 2,
+          "rowEnd1Based": 501,
+          "colStart1Based": 1,
+          "colEnd1Based": 14,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 21
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Registrations_Header",
+        "tabTitle": "Registrations",
+        "protectionType": "RANGE",
+        "range": {
+          "rowStart1Based": 1,
+          "rowEnd1Based": 1,
+          "colStart1Based": 1,
+          "colEnd1Based": 21,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 21
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "description": "HIKING_CLUB_HARD_PROTECT:Notifications_WholeSheet",
+        "tabTitle": "Notifications",
+        "protectionType": "SHEET",
+        "range": {
+          "wholeSheet": true,
+          "sheetMaxRows": 501,
+          "sheetMaxCols": 8
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "canDomainEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      }
+    ],
+    "afterSheetsApiProtectedRanges": [
+      {
+        "protectedRangeId": 306571192,
+        "description": "HIKING_CLUB_HARD_PROTECT:Activities_Header",
+        "tabTitle": "Activities",
+        "sheetId": 1020294600,
+        "range0Based": {
+          "startRowIndex": 0,
+          "endColumnIndex": 22,
+          "endRowIndex": 1,
+          "startColumnIndex": 0,
+          "sheetId": 1020294600
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "protectedRangeId": 73783243,
+        "description": "HIKING_CLUB_HARD_PROTECT:Activities_Authority_K_V",
+        "tabTitle": "Activities",
+        "sheetId": 1020294600,
+        "range0Based": {
+          "endColumnIndex": 22,
+          "startRowIndex": 1,
+          "sheetId": 1020294600,
+          "startColumnIndex": 10
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "protectedRangeId": 1030814726,
+        "description": "HIKING_CLUB_HARD_PROTECT:Members_Authority_I_U",
+        "tabTitle": "Members",
+        "sheetId": 1663015368,
+        "range0Based": {
+          "startColumnIndex": 8,
+          "startRowIndex": 1,
+          "sheetId": 1663015368,
+          "endColumnIndex": 21
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "protectedRangeId": 221294022,
+        "description": "HIKING_CLUB_HARD_PROTECT:Members_Header",
+        "tabTitle": "Members",
+        "sheetId": 1663015368,
+        "range0Based": {
+          "startRowIndex": 0,
+          "endColumnIndex": 21,
+          "sheetId": 1663015368,
+          "endRowIndex": 1,
+          "startColumnIndex": 0
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "protectedRangeId": 1786542753,
+        "description": "HIKING_CLUB_HARD_PROTECT:Registrations_Authority_P_U",
+        "tabTitle": "Registrations",
+        "sheetId": 2135318706,
+        "range0Based": {
+          "startColumnIndex": 15,
+          "endColumnIndex": 21,
+          "sheetId": 2135318706,
+          "startRowIndex": 1
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "protectedRangeId": 1937485372,
+        "description": "HIKING_CLUB_HARD_PROTECT:Registrations_Authority_A_N",
+        "tabTitle": "Registrations",
+        "sheetId": 2135318706,
+        "range0Based": {
+          "sheetId": 2135318706,
+          "startRowIndex": 1,
+          "startColumnIndex": 0,
+          "endColumnIndex": 14
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "protectedRangeId": 35696373,
+        "description": "HIKING_CLUB_HARD_PROTECT:Registrations_Header",
+        "tabTitle": "Registrations",
+        "sheetId": 2135318706,
+        "range0Based": {
+          "startColumnIndex": 0,
+          "startRowIndex": 0,
+          "endColumnIndex": 21,
+          "endRowIndex": 1,
+          "sheetId": 2135318706
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      },
+      {
+        "protectedRangeId": 1481683858,
+        "description": "HIKING_CLUB_HARD_PROTECT:Notifications_WholeSheet",
+        "tabTitle": "Notifications",
+        "sheetId": 1349969971,
+        "range0Based": {
+          "sheetId": 1349969971
+        },
+        "unprotectedRangesCount": 0,
+        "warningOnly": false,
+        "domainUsersCanEdit": false,
+        "editorsMasked": [
+          "t***eh@gmail.com"
+        ],
+        "nonOwnerEditorCount": 0
+      }
+    ]
+  }
+}
